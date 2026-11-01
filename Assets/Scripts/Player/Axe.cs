@@ -40,6 +40,7 @@ public class Axe : MonoBehaviour
     public Color linkColor = new(0.62f, 0.62f, 0.66f);
 
     public AxeState State { get; private set; } = AxeState.Held;
+    public Vector2 StuckNormal => stuckNormal;
     public bool IsStuckInWall => State == AxeState.Stuck && Mathf.Abs(stuckNormal.x) > 0.5f;
 
     /// <summary>끌어당기기 도착 지점(플레이어 발 위치 기준).</summary>
@@ -103,6 +104,14 @@ public class Axe : MonoBehaviour
         returnT = 0f;
         hitSet.Clear();
         platform.enabled = false;
+    }
+
+    /// <summary>주인공이 도끼 위치에 도착해 바로 손에 쥔다.</summary>
+    public void Catch()
+    {
+        State = AxeState.Held;
+        platform.enabled = false;
+        hitSet.Clear();
     }
 
     void Fly(float dt)

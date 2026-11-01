@@ -64,12 +64,31 @@ public class EnemyDummy : MonoBehaviour, IHittable
         return hit.collider ? Mathf.Max(0f, hit.distance - b.extents.x * 0.5f) : float.PositiveInfinity;
     }
 
+    public float HalfWidth => col.bounds.extents.x;
+
     /// <summary>주인공이 몸으로 밀고 가는 중: 날아가지 않고 같은 속도로 떠밀린다.</summary>
     public void Carry(Vector2 velocity)
     {
         if (!Alive) return;
         rb.linearVelocity = velocity;
         stunTimer = 0.2f;
+    }
+
+    /// <summary>주인공 몸 앞에 붙여서 함께 밀고 간다. x만 옮기고 속도를 맞춘다.</summary>
+    public void PushAhead(float targetX, Vector2 velocity)
+    {
+        if (!Alive) return;
+        rb.position = new Vector2(targetX, rb.position.y);
+        Carry(velocity);
+    }
+
+    /// <summary>피격 표시만 (데미지만 주고 날려 보내지 않는다).</summary>
+    public void Damage(int amount)
+    {
+        if (!Alive) return;
+        hp -= amount;
+        flashTimer = 0.08f;
+        if (hp <= 0 && !dying) StartCoroutine(Die(false, 0));
     }
 
     /// <summary>벽과 주인공 사이에 끼어 한 번에 터진다.</summary>
