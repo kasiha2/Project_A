@@ -103,7 +103,7 @@ public static class PrototypeSceneBuilder
 
         // ── 튜토리얼 필드 (기본 코스와 멀리 떨어진 곳, 숫자 키로 순간이동) ──
         var fields = new GameObject("TutorialFields").transform;
-        var spawns = new Transform[4];
+        var spawns = new Transform[5];
         spawns[0] = Spawn(fields, "Spawn_0 (기본 코스)", new Vector2(0f, 0f));
 
         // 1번: 긴 평지. 왼쪽 부서지지 않는 벽, 오른쪽 부서지는 벽과 그 너머 절벽
@@ -139,12 +139,22 @@ public static class PrototypeSceneBuilder
         Block(f3, "F3_Wall_Left", new Vector2(299.5f, 4f), new Vector2(1f, 10f), WallColor);
         spawns[3] = Spawn(fields, "Spawn_3", new Vector2(320f, 0f));
 
+        // 4번: 2층 구조. 1층에서 도끼를 던져 2층 모서리를 감아 돌리고(관절), Q로 모서리까지 날아가 가장자리를 잡고 올라간다
+        var f4 = new GameObject("Field4 (2층: 관절 사슬 / 가장자리 잡기)").transform;
+        f4.SetParent(fields);
+        Block(f4, "F4_Ground", new Vector2(420f, -1f), new Vector2(40f, 2f), GroundColor);          // x 400~440
+        Block(f4, "F4_Wall_Left", new Vector2(399.5f, 5f), new Vector2(1f, 12f), WallColor);
+        Block(f4, "F4_Upper", new Vector2(416f, 4f), new Vector2(8f, 1f), GroundColor);             // 2층 바닥 x 412~420, 위 4.5
+        Block(f4, "F4_Upper_Wall", new Vector2(420.5f, 6.75f), new Vector2(1f, 4.5f), WallColor);   // 2층 오른쪽 벽 (도끼 박기용, 사슬 14칸 안)
+        spawns[4] = Spawn(fields, "Spawn_4", new Vector2(408f, 0f));
+
         var fieldEnemies = new GameObject("FieldEnemies").transform;
         foreach (var p in new[]
                  {
                      new Vector2(213f, -4.0f), new Vector2(216f, -4.0f), new Vector2(219f, -4.0f), // 2번 아래 방
                      new Vector2(306f, 0.8f), new Vector2(309f, 0.8f), new Vector2(312f, 0.8f),    // 3번 왼쪽
                      new Vector2(328f, 0.8f), new Vector2(331f, 0.8f), new Vector2(334f, 0.8f),    // 3번 오른쪽
+                     new Vector2(417f, 5.3f),                                                       // 4번 2층 위
                  })
             CreateEnemy(fieldEnemies, p);
 

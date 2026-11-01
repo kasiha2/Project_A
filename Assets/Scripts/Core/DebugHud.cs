@@ -30,14 +30,16 @@ public class DebugHud : MonoBehaviour
             (player.useMouseAim
                 ? "좌클릭  공격 (마우스 방향, 도끼 없으면 방패)\n" +
                   "Ctrl  조준 모드 (화면이 마우스 쪽으로)\n" +
-                  "Ctrl + 좌클릭 누르고 있기  도끼 비행, 떼면 회수\n" +
+                  "Ctrl + 좌클릭 누르고 있기  도끼 비행(마우스로 조종), 떼면 회수\n" +
+                  "   사슬이 지형 모서리에 걸리면 관절(노란 점)이 생긴다\n" +
                   "   박힌 도끼는 Ctrl + 좌클릭을 다시 눌러 회수 (J/K 키로도 가능)\n"
                 : "J / 좌클릭  공격 (도끼 없으면 방패)\n" +
                   "K / 우클릭  누르는 동안 도끼 비행, 떼면 회수 (W: 위로)\n" +
                   "   박힌 도끼는 K를 다시 눌러 회수\n") +
-            "E  박힌 도끼 위로 날아가 발판에 서기\n" +
+            "E  박힌 도끼 위로 튕겨 올라 발판에 서기 (관절이 있으면 불가)\n" +
             "Q  박힌 도끼로 돌진: 적을 모아 벽에 압사, 도끼 자동 회수\n" +
-            "1 / 2 / 3  튜토리얼 필드 이동,  0  기본 코스\n" +
+            "   관절이 있으면 첫 관절까지 날아가고, 위쪽 모서리면 가장자리를 잡고 올라간다\n" +
+            "1 / 2 / 3 / 4  튜토리얼 필드 이동,  0  기본 코스\n" +
             "R  재시작(현재 필드)    F1  도움말 끄기\n\n" +
             $"State: {player.State}   Attack: {player.CurrentAttackName}\n" +
             $"Charge: {player.ChargeLevel:P0}   Super Jump: {player.SuperJumpLevel:P0}   Axe: {player.axe.State}";

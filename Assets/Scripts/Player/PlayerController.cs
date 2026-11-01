@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pull, AxeDash, WallStick, WallExit, Slam }
+public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pull, AxeDash, WallStick, WallExit, LedgeClimb, Slam }
 
 [System.Serializable]
 public class AttackData
@@ -113,8 +113,21 @@ public class PlayerController : MonoBehaviour
     [Header("Axe")]
     public float throwWindup = 0.1f;
     public float throwRecovery = 0.15f;
-    public float pullSpeed = 18f;
-    public float pullMaxTime = 0.9f;
+    [Tooltip("사슬을 움켜쥐고 몸을 젖히는 예비 동작 시간 (E/Q 공통)")]
+    public float yankWindup = 0.08f;
+    [Tooltip("E: 이 속도 기준으로 비행 시간을 정해 포물선으로 튕겨 오른다")]
+    public float pullLaunchSpeed = 20f;
+    [Tooltip("E: 발판보다 이만큼 위를 겨냥해서 날아가 내려앉는다")]
+    public float pullOvershoot = 0.4f;
+    [Tooltip("Q: 당긴 순간의 속도 배율 (점점 1로)")]
+    public float yankBoost = 1.45f;
+    public float yankBoostTime = 0.25f;
+    [Header("Ledge Grab (가장자리 잡고 올라가기)")]
+    [Tooltip("매달릴 때 발이 모서리보다 이만큼 아래")]
+    public float ledgeHangDrop = 1.5f;
+    public float ledgeHangTime = 0.1f;
+    public float ledgeClimbTime = 0.28f;
+    float pullFlightTime;
 
     [Header("Axe Dash (박힌 도끼로 돌진)")]
     public float axeDashSpeed = 24f;
@@ -177,6 +190,8 @@ public class PlayerController : MonoBehaviour
     Vector2 AimOrigin => (Vector2)transform.position + new Vector2(0f, 1.05f);
     /// <summary>지금 조준하고 있는 지점 (월드 좌표).</summary>
     public Vector2 AimPoint => aimPoint;
+    /// <summary>조준 모드에서 던지기를 누르고 있다: 날아가는 도끼가 마우스를 따라 방향을 튼다.</summary>
+    public bool SteeringAxe => useMouseAim && AimMode && ThrowHeld && hasAimPoint;
     Vector2 aimPoint;
     bool hasAimPoint;
     Camera cachedCam;
@@ -365,6 +380,13 @@ public class PlayerController : MonoBehaviour
                 visual.localPosition = new Vector3(jitter, 0f, 0f);
                 return;
             }
+            if (YankWindingUp)
+            {
+                // 사슬을 움켜쥐고 몸을 뒤로 젖힌다
+                visual.localScale = new Vector3(Facing * 1.06f, 0.9f, 1f);
+                visual.localPosition = new Vector3(-Facing * 0.12f, 0f, 0f);
+                return;
+            }
             // 슈퍼 점프를 모으는 동안 웅크린다
             float squash = state == PlayerState.SuperJumpCharge ? 1f - 0.25f * SuperJumpT : 1f;
             visual.localScale = new Vector3(Facing, squash, 1f);
@@ -394,6 +416,7 @@ public class PlayerController : MonoBehaviour
             case PlayerState.AxeDash: AxeDashUpdate(dt); break;
             case PlayerState.WallStick: WallStickUpdate(dt); break;
             case PlayerState.WallExit: WallExitUpdate(dt); break;
+            case PlayerState.LedgeClimb: LedgeClimbUpdate(dt); break;
             case PlayerState.Slam: SlamUpdate(dt); break;
         }
 
@@ -521,7 +544,8 @@ public class PlayerController : MonoBehaviour
             else axe.Recall();
             return;
         }
-        if (pullLatch && axe.State == AxeState.Stuck) { StartPull(); return; }
+        // E(발판 서기)는 사슬이 지형에 걸려 관절이 생기면 쓸 수 없다 (Q로 관절까지 날아가야 한다)
+        if (pullLatch && axe.State == AxeState.Stuck && axe.JointCount == 0) { StartPull(); return; }
         if (axeDashLatch && axe.State == AxeState.Stuck) { StartAxeDash(); return; }
         if (chargeHeld && grounded && moveInput != 0f) StartCharge();
     }
@@ -1100,72 +1124,206 @@ public class PlayerController : MonoBehaviour
         if (stateTimer >= throwWindup + throwRecovery) state = PlayerState.Idle;
     }
 
+    // ───────────────────────── 사슬 당기기 (E 발판 서기 / Q 도끼 돌진 공통) ─────────────────────────
+    // 짧게 사슬을 움켜쥐고 몸을 젖히는 예비 동작 → 순간적으로 강하게 당겨 몸이 튕겨 나간다.
+    bool yankLaunched;
+    bool YankWindingUp => (state == PlayerState.Pull || state == PlayerState.AxeDash) && !yankLaunched;
+
+    void YankKick(Vector2 dir)
+    {
+        yankLaunched = true;
+        CameraRig.Shake(0.18f, 0.12f);
+        CameraRig.HitStop(0.03f);
+        if (Mathf.Abs(dir.x) > 0.05f) SetFacing(dir.x > 0f ? 1 : -1);
+    }
+
+    // ───────────────────────── E: 박힌 도끼 위로 튕겨 올라 발판에 서기 ─────────────────────────
     void StartPull()
     {
         state = PlayerState.Pull;
         stateTimer = 0f;
-        pullTarget = axe.PullTarget;
+        yankLaunched = false;
+        // 발판 위로 조금 지나치게 겨냥해서 포물선으로 날아가 자연스럽게 내려앉는다
+        pullTarget = axe.PullTarget + Vector2.up * pullOvershoot;
         rb.gravityScale = 0f;
+        rb.linearVelocity = Vector2.zero;
         float dx = pullTarget.x - transform.position.x;
+        SetFacing(dx >= 0f ? 1 : -1);
         BeginPlow(dx >= 0f ? 1 : -1, false);
-        CameraRig.Shake(0.08f, 0.1f);
     }
 
     void PullUpdate(float dt)
     {
         stateTimer += dt;
-        Vector2 to = pullTarget - (Vector2)transform.position;
-        if (to.magnitude < 0.35f || stateTimer > pullMaxTime || axe.State != AxeState.Stuck)
+        if (axe.State != AxeState.Stuck) { EndPull(); return; }
+
+        if (!yankLaunched)
         {
-            EndPull();
+            // 예비 동작: 사슬을 움켜쥐고 버틴다
+            rb.linearVelocity = Vector2.zero;
+            if (stateTimer < yankWindup) return;
+
+            // 당김: 중력을 받으며 목표에 닿는 포물선 속도로 튕겨 나간다
+            Vector2 d = pullTarget - (Vector2)transform.position;
+            Vector2 g = Physics2D.gravity * defaultGravity;
+            float T = Mathf.Clamp(d.magnitude / pullLaunchSpeed, 0.2f, 0.55f);
+            Vector2 v = (d - 0.5f * g * T * T) / T;
+            if (v.magnitude > 40f) v = v.normalized * 40f;
+            rb.gravityScale = defaultGravity;
+            rb.linearVelocity = v;
+            pullFlightTime = T;
+            YankKick(v);
             return;
         }
-        Vector2 dir = to.normalized;
-        rb.linearVelocity = dir * pullSpeed;
-        if (Mathf.Abs(to.x) > 0.05f) SetFacing((int)Mathf.Sign(to.x));
 
-        // 날아가는 경로의 적을 휘말리게 해서 몸 앞에 모아 밀고 간다
-        PlowStep(dir, pullSpeed);
+        float flight = stateTimer - yankWindup;
+        Vector2 vel = rb.linearVelocity;
+        if (vel.sqrMagnitude > 0.01f) PlowStep(vel.normalized, vel.magnitude);
+        if ((grounded && flight > 0.08f) || flight > pullFlightTime + 0.6f) EndPull();
     }
 
-    // ───────────────────────── Axe Dash (박힌 도끼로 돌진) ─────────────────────────
+    void EndPull()
+    {
+        // 휘말린 적 처리(벽 앞 더미 압사 / 나머지 날리기)는 상태가 바뀌는 순간 EndPlow가 한다
+        rb.gravityScale = defaultGravity;
+        maxFallSpeed = 0f;
+        apexY = transform.position.y;
+        state = PlayerState.Idle;
+    }
+
+    // ───────────────────────── Q: 박힌 도끼(또는 가장 가까운 사슬 관절)로 돌진 ─────────────────────────
+    bool dashToJoint, dashLedge;
+    int ledgeInward;
+    Vector2 ledgeCorner, ledgeTop;
+
     void StartAxeDash()
     {
         state = PlayerState.AxeDash;
         stateTimer = 0f;
-        dashNormal = axe.StuckNormal;
+        yankLaunched = false;
         Bounds b = col.bounds;
         Vector2 ext = b.extents;
-        // 몸 중심이 도끼 높이에 오도록, 벽 표면에 몸이 딱 붙는 위치에 도착
-        // (도끼 위치는 벽에서 반지름만큼 떨어진 원의 중심이므로 표면으로 되돌린다)
-        Vector2 surface = (Vector2)axe.transform.position - dashNormal * axe.radius;
-        Vector2 centerTarget = surface + dashNormal * (Mathf.Abs(dashNormal.x) * ext.x + Mathf.Abs(dashNormal.y) * ext.y + 0.01f);
         Vector2 centerOffset = (Vector2)b.center - (Vector2)transform.position;
-        dashTarget = centerTarget - centerOffset;
+        dashToJoint = axe.JointCount > 0;
+        dashLedge = false;
+
+        if (dashToJoint)
+        {
+            // 사슬이 지형 모서리에 걸려 있으면 그 관절까지만 날아간다
+            Vector2 j = axe.Joints[0];
+            var jc = axe.JointCollider(0);
+            Bounds jb = jc ? jc.bounds : new Bounds(j, Vector3.zero);
+            dashNormal = (j - (Vector2)b.center).normalized * -1f;
+            // 관절이 지형 위쪽 모서리면 가장자리를 잡고 올라간다
+            dashLedge = jc && j.y >= jb.max.y - 0.01f;
+            if (dashLedge)
+            {
+                ledgeInward = j.x <= jb.center.x ? 1 : -1;
+                ledgeCorner = new Vector2(ledgeInward > 0 ? jb.min.x : jb.max.x, jb.max.y);
+                ledgeTop = new Vector2(ledgeCorner.x + ledgeInward * (ext.x + 0.15f), jb.max.y + 0.02f);
+                // 매달리는 자리: 벽 옆, 손이 모서리에 닿는 높이
+                dashTarget = new Vector2(ledgeCorner.x - ledgeInward * (ext.x + 0.06f), ledgeCorner.y - ledgeHangDrop);
+            }
+            else
+            {
+                dashTarget = j - centerOffset;
+            }
+        }
+        else
+        {
+            dashNormal = axe.StuckNormal;
+            // 몸 중심이 도끼 높이에 오도록, 벽 표면에 몸이 딱 붙는 위치에 도착
+            // (도끼 위치는 벽에서 반지름만큼 떨어진 원의 중심이므로 표면으로 되돌린다)
+            Vector2 surface = (Vector2)axe.transform.position - dashNormal * axe.radius;
+            Vector2 centerTarget = surface + dashNormal * (Mathf.Abs(dashNormal.x) * ext.x + Mathf.Abs(dashNormal.y) * ext.y + 0.01f);
+            dashTarget = centerTarget - centerOffset;
+        }
+
         rb.gravityScale = 0f;
+        rb.linearVelocity = Vector2.zero;
+        float dirX = dashTarget.x - transform.position.x;
+        SetFacing(dirX >= 0f ? 1 : -1);
         // 도끼 돌진은 부서지는 벽을 부순다: 그런 벽 앞에서는 압사 대신 벽째 밀고 나간다
-        BeginPlow(-dashNormal.x >= 0f ? 1 : -1, true);
-        CameraRig.Shake(0.1f, 0.1f);
+        BeginPlow(dirX >= 0f ? 1 : -1, true);
     }
 
     void AxeDashUpdate(float dt)
     {
         stateTimer += dt;
-        Vector2 to = dashTarget - (Vector2)transform.position;
-        float step = axeDashSpeed * dt;
-        bool arrived = to.magnitude <= step;
-        bool blocked = stateTimer > 0.08f && rb.linearVelocity.magnitude < axeDashSpeed * 0.25f;
-        if (arrived || blocked || stateTimer > axeDashMaxTime || axe.State != AxeState.Stuck)
+        if (!yankLaunched)
         {
-            // 이번 스텝에 도착하면 벽 표면에 정확히 붙인다
+            rb.linearVelocity = Vector2.zero;
+            if (stateTimer < yankWindup) return;
+            YankKick(dashTarget - (Vector2)transform.position);
+        }
+
+        // 당긴 순간이 가장 빠르고, 점점 기본 속도로 (튕겨 나가는 느낌)
+        float t = stateTimer - yankWindup;
+        float speed = axeDashSpeed * Mathf.Lerp(yankBoost, 1f, Mathf.Clamp01(t / yankBoostTime));
+        Vector2 to = dashTarget - (Vector2)transform.position;
+        bool arrived = to.magnitude <= speed * dt;
+        bool blocked = t > 0.08f && rb.linearVelocity.magnitude < speed * 0.25f;
+        if (arrived || blocked || t > axeDashMaxTime || axe.State != AxeState.Stuck)
+        {
             if (arrived) rb.position = dashTarget;
-            WallImpact();
+            if (dashToJoint) ArriveAtJoint(speed);
+            else WallImpact(); // 벽에 정확히 붙인 채로 충돌 처리
             return;
         }
         Vector2 dir = to.normalized;
-        rb.linearVelocity = dir * axeDashSpeed;
-        if (Mathf.Abs(to.x) > 0.05f) SetFacing((int)Mathf.Sign(to.x));
-        PlowStep(dir, axeDashSpeed);
+        rb.linearVelocity = dir * speed;
+        PlowStep(dir, speed);
+    }
+
+    /// <summary>사슬 관절에 도착: 그 관절은 풀리고, 위쪽 모서리면 가장자리를 잡고 올라간다.</summary>
+    void ArriveAtJoint(float speed)
+    {
+        axe.ConsumeFirstJoint();
+        maxFallSpeed = 0f;
+        apexY = transform.position.y;
+        if (dashLedge)
+        {
+            StartLedgeClimb();
+            return;
+        }
+        rb.gravityScale = defaultGravity;
+        Vector2 dir = (dashTarget - (Vector2)transform.position).sqrMagnitude > 0.0001f ? (dashTarget - (Vector2)transform.position).normalized : rb.linearVelocity.normalized;
+        rb.linearVelocity = dir * speed * 0.3f;
+        state = PlayerState.Idle;
+    }
+
+    // ───────────────────────── 가장자리 잡고 올라가기 (ledge grab) ─────────────────────────
+    Vector2 ledgeFrom;
+
+    void StartLedgeClimb()
+    {
+        state = PlayerState.LedgeClimb;
+        stateTimer = 0f;
+        ledgeFrom = rb.position;
+        rb.linearVelocity = Vector2.zero;
+        rb.bodyType = RigidbodyType2D.Kinematic;
+        SetFacing(ledgeInward);
+        CameraRig.Shake(0.1f, 0.1f);
+    }
+
+    void LedgeClimbUpdate(float dt)
+    {
+        stateTimer += dt;
+        if (stateTimer < ledgeHangTime) return; // 잠깐 매달린다
+        float k = Mathf.Clamp01((stateTimer - ledgeHangTime) / ledgeClimbTime);
+        // 먼저 몸을 끌어올리고(위로 빨리) 나중에 넘어간다(옆으로 늦게)
+        float ky = 1f - (1f - k) * (1f - k);
+        float kx = k * k;
+        rb.MovePosition(new Vector2(Mathf.Lerp(ledgeFrom.x, ledgeTop.x, kx), Mathf.Lerp(ledgeFrom.y, ledgeTop.y, ky)));
+        if (k >= 1f)
+        {
+            rb.bodyType = RigidbodyType2D.Dynamic;
+            rb.gravityScale = defaultGravity;
+            rb.linearVelocity = Vector2.zero;
+            maxFallSpeed = 0f;
+            apexY = ledgeTop.y;
+            state = PlayerState.Idle;
+        }
     }
 
     /// <summary>
@@ -1347,16 +1505,6 @@ public class PlayerController : MonoBehaviour
         }
         for (int i = 0; i < sortedRenderers.Length; i++)
             sortedRenderers[i].sortingOrder = baseSortingOrders[i] - (behind ? 20 : 0);
-    }
-
-    void EndPull()
-    {
-        // 휘말린 적 처리(벽 앞 더미 압사 / 나머지 25도로 날리기)는 상태가 바뀌는 순간 EndPlow가 한다
-        rb.gravityScale = defaultGravity;
-        rb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.15f, 2.5f);
-        maxFallSpeed = 0f;
-        apexY = transform.position.y;
-        state = PlayerState.Idle;
     }
 
     // ───────────────────────── Misc ─────────────────────────
