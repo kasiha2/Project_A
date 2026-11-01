@@ -115,10 +115,8 @@ public class PlayerController : MonoBehaviour
     public float throwRecovery = 0.15f;
     [Tooltip("사슬을 움켜쥐고 몸을 젖히는 예비 동작 시간 (E/Q 공통)")]
     public float yankWindup = 0.08f;
-    [Tooltip("E: 이 속도 기준으로 비행 시간을 정해 포물선으로 튕겨 오른다")]
-    public float pullLaunchSpeed = 20f;
-    [Tooltip("E: 발판보다 이만큼 위를 겨냥해서 날아가 내려앉는다")]
-    public float pullOvershoot = 0.4f;
+    [Tooltip("E: 포물선 최고점이 (출발점과 발판 중 높은 쪽)보다 이만큼 위. 최고점에서 발판 위로 떨어진다")]
+    public float pullArcHeight = 0.8f;
     [Tooltip("Q: 당긴 순간의 속도 배율 (점점 1로)")]
     public float yankBoost = 1.45f;
     public float yankBoostTime = 0.25f;
@@ -1143,8 +1141,8 @@ public class PlayerController : MonoBehaviour
         state = PlayerState.Pull;
         stateTimer = 0f;
         yankLaunched = false;
-        // 발판 위로 조금 지나치게 겨냥해서 포물선으로 날아가 자연스럽게 내려앉는다
-        pullTarget = axe.PullTarget + Vector2.up * pullOvershoot;
+        // 도착 지점: 발판 위 (발 기준). 포물선 최고점에서 이 지점으로 떨어지도록 날아간다
+        pullTarget = axe.PullTarget;
         rb.gravityScale = 0f;
         rb.linearVelocity = Vector2.zero;
         float dx = pullTarget.x - transform.position.x;
@@ -1163,12 +1161,15 @@ public class PlayerController : MonoBehaviour
             rb.linearVelocity = Vector2.zero;
             if (stateTimer < yankWindup) return;
 
-            // 당김: 중력을 받으며 목표에 닿는 포물선 속도로 튕겨 나간다
-            Vector2 d = pullTarget - (Vector2)transform.position;
-            Vector2 g = Physics2D.gravity * defaultGravity;
-            float T = Mathf.Clamp(d.magnitude / pullLaunchSpeed, 0.2f, 0.55f);
-            Vector2 v = (d - 0.5f * g * T * T) / T;
-            if (v.magnitude > 40f) v = v.normalized * 40f;
+            // 당김: 최고점이 발판 바로 위에 오는 포물선으로 튕겨 오른다.
+            // 출발 → (올라가며) 최고점 → (떨어지며) 발판 위. 최고점에서 정확히 발판 쪽으로 떨어지므로 벽을 넘어가지 않는다.
+            Vector2 start = transform.position;
+            float g = Mathf.Abs(Physics2D.gravity.y) * defaultGravity;
+            float peak = Mathf.Max(start.y, pullTarget.y) + pullArcHeight;
+            float tUp = Mathf.Sqrt(2f * (peak - start.y) / g);
+            float tDown = Mathf.Sqrt(2f * (peak - pullTarget.y) / g);
+            float T = tUp + tDown;
+            Vector2 v = new((pullTarget.x - start.x) / T, g * tUp);
             rb.gravityScale = defaultGravity;
             rb.linearVelocity = v;
             pullFlightTime = T;
@@ -1185,6 +1186,8 @@ public class PlayerController : MonoBehaviour
     void EndPull()
     {
         // 휘말린 적 처리(벽 앞 더미 압사 / 나머지 날리기)는 상태가 바뀌는 순간 EndPlow가 한다
+        // 착지하는 순간 옆으로 가던 속도를 없앤다: 무거운 몸이 발판 위에 쿵 하고 멈춰 선다 (벽을 넘어가지 않게)
+        rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
         rb.gravityScale = defaultGravity;
         maxFallSpeed = 0f;
         apexY = transform.position.y;
