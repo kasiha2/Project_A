@@ -238,9 +238,9 @@ public class PlayerController : MonoBehaviour
         {
             if (state == PlayerState.WallStick)
             {
-                // 벽에 처박혀 납작하게 눌린다
-                visual.localScale = new Vector3(Facing * 0.8f, 1.08f, 1f);
-                visual.localPosition = new Vector3(impactDirX * 0.12f, 0f, 0f);
+                // 벽에 처박혀 납작하게 눌린다 (몸 앞쪽이 벽 속으로 살짝 파고든 것처럼)
+                visual.localScale = new Vector3(Facing * 0.72f, 1.1f, 1f);
+                visual.localPosition = new Vector3(impactDirX * 0.25f, 0f, 0f);
                 return;
             }
             // 슈퍼 점프를 모으는 동안 웅크린다
@@ -415,14 +415,24 @@ public class PlayerController : MonoBehaviour
     public float crushGap = 0.35f;
 
     /// <summary>
-    /// 앞쪽 상자 안의 적을 들이받는다.
-    /// 벽 가까이 있는 적은 벽까지 떠밀고 가고, 벽에 끼면 압사시킨다.
+    /// 관성 돌진: 앞의 적을 낮고 빠르게 날려 보낸다.
+    /// - 몸과 겹친 적은 몸 앞으로 끌어다 붙여 절대 뒤로 빠지지 않게 한다.
+    /// - 벽 가까이 있는 적은 벽까지 떠밀고 가고, 벽에 끼면 압사시킨다.
     /// </summary>
-    void PlowEnemies(Vector2 center, Vector2 size, Vector2 pushDir, float strength, HitType type, int damage, float carrySpeed)
+    void PlowEnemies(Vector2 pushDir, Vector2 frontSize, float strength, HitType type, int damage, float carrySpeed)
     {
         int dirX = pushDir.x >= 0f ? 1 : -1;
+        Bounds b = col.bounds;
+        float frontX = b.center.x + dirX * b.extents.x;
+        // 몸 중심부터 앞쪽 판정 범위까지 덮는 상자
+        Vector2 boxCenter = new(b.center.x + dirX * (b.extents.x + frontSize.x) * 0.5f, b.center.y + 0.1f);
+        Vector2 boxSize = new(b.extents.x + frontSize.x, frontSize.y);
+        // 날아가는 적은 항상 주인공보다 빨라야 다시 따라잡히지 않는다
+        float launchX = Mathf.Max(chargeKnockback * (0.6f + strength), carrySpeed * 1.4f);
+        float carryX = Mathf.Max(carrySpeed, walkSpeed) * 1.1f;
         bool hitAny = false;
-        foreach (var c in Physics2D.OverlapBoxAll(center, size, 0f, EnemyMask))
+
+        foreach (var c in Physics2D.OverlapBoxAll(boxCenter, boxSize, 0f, EnemyMask))
         {
             var target = c.GetComponentInParent<IHittable>();
             if (target == null || target is Breakable) continue;
@@ -438,16 +448,29 @@ public class PlayerController : MonoBehaviour
                 continue;
             }
 
+            // 몸 앞쪽 가장자리보다 뒤에 있으면 앞으로 끌어다 붙인다 (벽을 넘지 않게)
+            bool behindFront = false;
+            if (enemy)
+            {
+                float wantX = frontX + dirX * enemy.HalfWidth;
+                float behind = (wantX - enemy.transform.position.x) * dirX;
+                if (behind > 0f)
+                {
+                    behindFront = true;
+                    enemy.PushAhead(enemy.transform.position.x + dirX * Mathf.Min(behind, wallDist), new Vector2(dirX * carryX, 0f));
+                }
+            }
+
             bool cooling = plowHitTime.TryGetValue(comp, out float last) && Time.time - last < plowRehitDelay;
             bool nearWall = wallDist <= carryRange;
-            if (nearWall) enemy.Carry(new Vector2(dirX * Mathf.Max(carrySpeed, walkSpeed) * 1.05f, 0f));
+            if (nearWall || (cooling && behindFront)) enemy.Carry(new Vector2(dirX * carryX, 0f));
             if (cooling) continue;
             plowHitTime[comp] = Time.time;
 
             if (nearWall)
             {
                 // 날리지 않고 피격 표시만 (곧 벽에 끼어 압사된다, 속도는 Carry가 유지)
-                target.TakeHit(new HitInfo { damage = 0, knockback = new Vector2(dirX * Mathf.Max(carrySpeed, walkSpeed) * 1.05f, 0f), type = type, point = center, power = strength });
+                enemy.Damage(0);
                 hitAny = true;
                 continue;
             }
@@ -455,9 +478,9 @@ public class PlayerController : MonoBehaviour
             target.TakeHit(new HitInfo
             {
                 damage = damage,
-                knockback = new Vector2(dirX * chargeKnockback * (0.6f + strength), 5f + 5f * strength),
+                knockback = new Vector2(dirX * launchX, 2f + 2f * strength), // 낮고 빠르게
                 type = type,
-                point = center,
+                point = boxCenter,
                 power = strength,
             });
             hitAny = true;
@@ -538,7 +561,7 @@ public class PlayerController : MonoBehaviour
         if (level >= chargeHitLevel)
         {
             int before = plowHitTime.Count;
-            PlowEnemies(center, chargeBoxSize, new Vector2(chargeDir, 0f), level, HitType.Charge, level > 0.8f ? 3 : 2, speed);
+            PlowEnemies(new Vector2(chargeDir, 0f), chargeBoxSize, level, HitType.Charge, level > 0.8f ? 3 : 2, speed);
             if (plowHitTime.Count > before) speed *= 0.92f;
         }
 
@@ -783,9 +806,10 @@ public class PlayerController : MonoBehaviour
         dashNormal = axe.StuckNormal;
         Bounds b = col.bounds;
         Vector2 ext = b.extents;
-        // 몸 중심이 도끼 높이에 오도록, 벽 바로 앞에 도착
-        Vector2 centerTarget = (Vector2)axe.transform.position
-                               + dashNormal * (Mathf.Abs(dashNormal.x) * ext.x + Mathf.Abs(dashNormal.y) * ext.y + 0.05f);
+        // 몸 중심이 도끼 높이에 오도록, 벽 표면에 몸이 딱 붙는 위치에 도착
+        // (도끼 위치는 벽에서 반지름만큼 떨어진 원의 중심이므로 표면으로 되돌린다)
+        Vector2 surface = (Vector2)axe.transform.position - dashNormal * axe.radius;
+        Vector2 centerTarget = surface + dashNormal * (Mathf.Abs(dashNormal.x) * ext.x + Mathf.Abs(dashNormal.y) * ext.y + 0.01f);
         Vector2 centerOffset = (Vector2)b.center - (Vector2)transform.position;
         dashTarget = centerTarget - centerOffset;
         rb.gravityScale = 0f;
@@ -827,10 +851,13 @@ public class PlayerController : MonoBehaviour
     {
         stateTimer += dt;
         Vector2 to = dashTarget - (Vector2)transform.position;
-        bool arrived = to.magnitude < 0.3f;
+        float step = axeDashSpeed * dt;
+        bool arrived = to.magnitude <= step;
         bool blocked = stateTimer > 0.08f && rb.linearVelocity.magnitude < axeDashSpeed * 0.25f;
         if (arrived || blocked || stateTimer > axeDashMaxTime || axe.State != AxeState.Stuck)
         {
+            // 이번 스텝에 도착하면 벽 표면에 정확히 붙인다
+            if (arrived) rb.position = dashTarget;
             WallImpact();
             return;
         }

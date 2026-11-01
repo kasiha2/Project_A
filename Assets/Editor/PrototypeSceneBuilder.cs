@@ -33,6 +33,8 @@ public static class PrototypeSceneBuilder
         EnsureLayer(GroundLayer, "Ground");
         EnsureLayer(PlayerLayer, "Player");
         EnsureLayer(EnemyLayer, "Enemy");
+        // 적끼리는 부딪히지 않는다 (돌진에 날아간 적들이 공중에서 엉켜 주인공 뒤로 빠지는 것 방지)
+        Physics2D.IgnoreLayerCollision(EnemyLayer, EnemyLayer, true);
         square = EnsureSquareSprite();
         noFriction = EnsureNoFriction();
 
