@@ -160,7 +160,8 @@ public class EnemyDummy : MonoBehaviour, IHittable
             Vector2 n = c.GetContact(i).normal;
             if (Mathf.Abs(n.x) > 0.6f && c.relativeVelocity.magnitude >= wallSlamSpeed)
             {
-                // 벽에 부딪힘: 충격으로 죽는다
+                // 벽에 부딪힘: 그 순간부터 다른 적과 부딪히지 않고(뒤따라 날아오는 적을 막지 않게), 충격으로 죽는다
+                rb.excludeLayers = 1 << gameObject.layer;
                 EndFlight();
                 int dirX = n.x < 0f ? 1 : -1; // 벽이 있는 쪽
                 hp = 0;
@@ -265,6 +266,7 @@ public class EnemyDummy : MonoBehaviour, IHittable
         yield return new WaitForSeconds(respawnDelay);
         transform.position = spawnPos;
         rb.linearVelocity = Vector2.zero;
+        rb.excludeLayers = 0;
         EndFlight();
         hp = maxHp;
         body.enabled = true;

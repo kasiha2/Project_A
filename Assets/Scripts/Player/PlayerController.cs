@@ -79,9 +79,13 @@ public class PlayerController : MonoBehaviour
     [Header("Melee")]
     public float inputBufferTime = 0.25f;
     [Tooltip("공격이 끝나 갈 때(후딜) 이동 입력으로 움직일 수 있는 속도")]
-    public float attackMoveSpeed = 1.5f;
-    [Tooltip("공격 준비 동작 동안 멈추는 감속")]
+    public float attackMoveSpeed = 2.5f;
+    [Tooltip("공격 준비 동작 동안 감속 (서서 치면 멈추고, 걸으며 치면 아래 비율까지만 줄인다)")]
     public float attackBrakeDecel = 40f;
+    [Tooltip("걸으며 칠 때 준비 동작 동안 남기는 속도 비율")]
+    [Range(0, 1)] public float attackWindupKeepRatio = 0.4f;
+    [Tooltip("걸으며 칠 때 공격이 나가는 순간 원래 이동 속도의 이 비율만큼 더 앞으로 쏠린다")]
+    [Range(0, 1)] public float attackMomentumCarry = 0.35f;
     [Tooltip("공격이 나갈 때 앞으로 쏠린 몸이 멈추는 감속 (작을수록 더 멀리 미끄러진다)")]
     public float attackLungeDecel = 16f;
     // lunge: 공격이 나가는 순간 무게와 관성으로 몸이 앞으로 쏠리는 속도
@@ -433,9 +437,11 @@ public class PlayerController : MonoBehaviour
     [Tooltip("돌진에 처음 휘말릴 때 한 번 주는 데미지 (죽이지는 않는다)")]
     public int plowDamage = 2;
     [Tooltip("돌진이 끝날 때 적을 날리는 각도 (돌진 방향 기준 위쪽)")]
-    public float plowLaunchAngle = 25f;
-    public float plowLaunchMinSpeed = 8f;
-    public float plowLaunchMaxSpeed = 18f;
+    public float plowLaunchAngle = 30f;
+    [Tooltip("날리는 속도 = 돌진 속도 × 이 값 (최소/최대 사이로 제한)")]
+    public float plowLaunchSpeedScale = 1.3f;
+    public float plowLaunchMinSpeed = 10f;
+    public float plowLaunchMaxSpeed = 22f;
 
     [Header("Crush (압사)")]
     [Tooltip("적 뒤 벽까지 이 거리 안이면 벽 근처로 본다")]
@@ -688,7 +694,7 @@ public class PlayerController : MonoBehaviour
     /// <summary>휘말린 적을 돌진 방향에서 plowLaunchAngle도 위로 날린다.</summary>
     void LaunchCarried(int dirX, float speed)
     {
-        float s = Mathf.Clamp(speed * 1.1f, plowLaunchMinSpeed, plowLaunchMaxSpeed);
+        float s = Mathf.Clamp(speed * plowLaunchSpeedScale, plowLaunchMinSpeed, plowLaunchMaxSpeed);
         float rad = plowLaunchAngle * Mathf.Deg2Rad;
         Vector2 v = new Vector2(dirX * Mathf.Cos(rad), Mathf.Sin(rad)) * s;
         // 함께 날려진 적들은 날아가는 동안 서로 부딪히지 않는다 (앞 적에 막혀 벽 앞에서 힘없이 멈추지 않게)
@@ -778,8 +784,12 @@ public class PlayerController : MonoBehaviour
         actionDone = false;
         attackPressedTime = -10f;
         if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
-        // 준비 동작 동안은 멈춘다 (속도는 AttackUpdate에서 브레이크)
+        // 앞으로 걷고 있었으면 그 속도를 기억한다: 멈추지 않고 살짝 줄였다가 공격이 나갈 때 관성으로 다시 붙는다
+        bool movingForward = moveInput * Facing > 0f;
+        attackEntrySpeed = movingForward ? Mathf.Clamp(rb.linearVelocity.x * Facing, 0f, walkSpeed) : 0f;
     }
+
+    float attackEntrySpeed;
 
     void AttackUpdate(float dt)
     {
@@ -790,7 +800,8 @@ public class PlayerController : MonoBehaviour
         {
             float vx = rb.linearVelocity.x;
             if (!actionDone)
-                vx = Mathf.MoveTowards(vx, 0f, attackBrakeDecel * dt);                       // 준비: 멈춰 선다
+                // 준비: 서서 치면 멈춰 서고, 걸으며 치면 속도를 살짝만 줄인다
+                vx = Mathf.MoveTowards(vx, Facing * attackEntrySpeed * attackWindupKeepRatio, attackBrakeDecel * dt);
             else
                 vx = Mathf.MoveTowards(vx, moveInput * attackMoveSpeed, attackLungeDecel * dt); // 쏠린 몸이 멈춘다
             rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
@@ -800,7 +811,8 @@ public class PlayerController : MonoBehaviour
         {
             actionDone = true;
             // 공격이 나가는 순간 무게와 관성으로 몸이 앞으로 쏠린다
-            float forward = Mathf.Max(rb.linearVelocity.x * Facing, a.lunge);
+            // 걸으며 쳤다면 원래 이동 속도의 일부가 더해져 더 대시하듯 나간다
+            float forward = Mathf.Max(rb.linearVelocity.x * Facing, a.lunge + attackEntrySpeed * attackMomentumCarry);
             rb.linearVelocity = new Vector2(Facing * forward, rb.linearVelocity.y);
             DoMeleeHit(a);
         }
