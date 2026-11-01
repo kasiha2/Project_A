@@ -66,6 +66,7 @@ public class EnemyDummy : MonoBehaviour, IHittable
 
     public float HalfWidth => col.bounds.extents.x;
     public Vector2 Velocity => rb.linearVelocity;
+    public Collider2D Col => col;
 
     /// <summary>밀려가는 방향 바로 앞에 맞닿은(간격 gap 이하) 다른 적. 없으면 null.</summary>
     public EnemyDummy NextEnemyAhead(int dirX, LayerMask enemyMask, float gap, out float distance)
