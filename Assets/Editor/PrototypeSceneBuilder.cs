@@ -1,0 +1,280 @@
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+/// <summary>
+/// 메뉴 Anathema > Build Prototype Scene : 임시 도형으로 만든 조작 테스트 맵을 생성한다.
+/// 다시 실행하면 씬을 새로 만든다(기존 Prototype.unity 덮어씀).
+/// </summary>
+public static class PrototypeSceneBuilder
+{
+    const string ScenePath = "Assets/Scenes/Prototype.unity";
+    const string SpritePath = "Assets/Art/Placeholder/Square.png";
+    const string MaterialPath = "Assets/Settings/NoFriction.physicsMaterial2D";
+
+    const int GroundLayer = 6, PlayerLayer = 7, EnemyLayer = 8;
+
+    static Sprite square;
+    static PhysicsMaterial2D noFriction;
+
+    static readonly Color GroundColor = new(0.28f, 0.3f, 0.27f);
+    static readonly Color WallColor = new(0.22f, 0.23f, 0.25f);
+    static readonly Color BarricadeColor = new(0.55f, 0.38f, 0.2f);
+    static readonly Color WeakFloorColor = new(0.62f, 0.55f, 0.4f);
+    static readonly Color EnemyColor = new(0.75f, 0.2f, 0.18f);
+
+    [MenuItem("Anathema/Build Prototype Scene")]
+    public static void Build()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+        EnsureLayer(GroundLayer, "Ground");
+        EnsureLayer(PlayerLayer, "Player");
+        EnsureLayer(EnemyLayer, "Enemy");
+        square = EnsureSquareSprite();
+        noFriction = EnsureNoFriction();
+
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+        // ── Light / Camera ──
+        var lightGo = new GameObject("Global Light 2D");
+        var light = lightGo.AddComponent<Light2D>();
+        light.lightType = Light2D.LightType.Global;
+        light.intensity = 1f;
+
+        var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+        camGo.transform.position = new Vector3(0f, 2f, -10f);
+        var cam = camGo.AddComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = 7f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.08f, 0.08f, 0.11f);
+        var rig = camGo.AddComponent<CameraRig>();
+
+        // ── Level ──
+        var level = new GameObject("Level").transform;
+        // 구역 1: 평지 + 바리케이드 (돌진으로 파괴)
+        Block(level, "Ground_Start", new Vector2(5f, -1f), new Vector2(34f, 2f), GroundColor);
+        Block(level, "Wall_Left", new Vector2(-12.5f, 4f), new Vector2(1f, 10f), WallColor);
+        var barricade = Block(level, "Barricade (Charge)", new Vector2(15f, 1.5f), new Vector2(0.8f, 3f), BarricadeColor);
+        barricade.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
+
+        // 구역 2: 구덩이 (x 22~30) → 건너편 벽에 도끼를 박고 끌어당겨 올라간다
+        Block(level, "Cliff", new Vector2(33.5f, -4.1f), new Vector2(7f, 11.8f), GroundColor);
+
+        // 구역 3: 약한 바닥 (내려찍기로 파괴) → 아래 방
+        var weak = Block(level, "WeakFloor (Shockwave)", new Vector2(39f, 1.55f), new Vector2(4f, 0.5f), WeakFloorColor);
+        var weakBreak = weak.AddComponent<Breakable>();
+        weakBreak.breakBy = BreakFlags.Shockwave;
+        weakBreak.debrisColor = WeakFloorColor;
+        Block(level, "Room_Floor", new Vector2(45f, -6.5f), new Vector2(16f, 7f), GroundColor);
+        Block(level, "Room_Ceiling", new Vector2(47f, 0.9f), new Vector2(12f, 1.8f), GroundColor);
+        Block(level, "Wall_End", new Vector2(53.5f, 2.5f), new Vector2(1f, 11f), WallColor);
+
+        // ── Checkpoints ──
+        var cps = new GameObject("Checkpoints").transform;
+        Checkpoint(cps, new Vector2(0f, 0f));
+        Checkpoint(cps, new Vector2(19f, 0f));
+        Checkpoint(cps, new Vector2(33f, 1.8f));
+        Checkpoint(cps, new Vector2(44f, -3f));
+
+        // ── Player / Axe ──
+        var player = CreatePlayer(new Vector2(0f, 0f));
+        var axe = CreateAxe(player);
+        player.axe = axe;
+        rig.target = player;
+
+        // ── Enemies ──
+        var enemies = new GameObject("Enemies").transform;
+        foreach (var p in new[]
+                 {
+                     new Vector2(5f, 0.8f), new Vector2(8f, 0.8f), new Vector2(12f, 0.8f),
+                     new Vector2(34.5f, 2.6f),
+                     new Vector2(40f, -2.2f), new Vector2(43f, -2.2f), new Vector2(46f, -2.2f),
+                 })
+            CreateEnemy(enemies, p);
+
+        // ── HUD ──
+        var hud = new GameObject("DebugHud").AddComponent<DebugHud>();
+        hud.player = player;
+
+        Directory.CreateDirectory("Assets/Scenes");
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        Debug.Log("[Anathema] Prototype scene built: " + ScenePath);
+    }
+
+    // ───────────────────────── Builders ─────────────────────────
+    static GameObject Block(Transform parent, string name, Vector2 center, Vector2 size, Color color)
+    {
+        var go = new GameObject(name) { layer = GroundLayer };
+        go.transform.SetParent(parent);
+        go.transform.position = center;
+        go.transform.localScale = new Vector3(size.x, size.y, 1f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = square;
+        sr.color = color;
+        go.AddComponent<BoxCollider2D>();
+        return go;
+    }
+
+    static void Checkpoint(Transform parent, Vector2 feet)
+    {
+        var go = new GameObject("Checkpoint");
+        go.transform.SetParent(parent);
+        go.transform.position = feet;
+        var box = go.AddComponent<BoxCollider2D>();
+        box.isTrigger = true;
+        box.offset = new Vector2(0f, 2f);
+        box.size = new Vector2(1f, 4f);
+        go.AddComponent<global::Checkpoint>();
+    }
+
+    static SpriteRenderer Part(Transform parent, string name, Vector2 localPos, Vector2 size, Color color, int order)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        go.transform.localScale = new Vector3(size.x, size.y, 1f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = square;
+        sr.color = color;
+        sr.sortingOrder = order;
+        return sr;
+    }
+
+    static PlayerController CreatePlayer(Vector2 feet)
+    {
+        var go = new GameObject("Player") { layer = PlayerLayer };
+        go.transform.position = feet;
+
+        var rb = go.AddComponent<Rigidbody2D>();
+        rb.gravityScale = 4f;
+        rb.mass = 5f;
+        rb.freezeRotation = true;
+        rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+
+        var capsule = go.AddComponent<CapsuleCollider2D>();
+        capsule.size = new Vector2(0.9f, 1.8f);
+        capsule.offset = new Vector2(0f, 0.9f);
+        capsule.sharedMaterial = noFriction;
+
+        var visual = new GameObject("Visual").transform;
+        visual.SetParent(go.transform, false);
+        var body = Part(visual, "Body", new Vector2(0f, 0.9f), new Vector2(0.9f, 1.8f), new Color(0.55f, 0.58f, 0.63f), 6);
+        Part(visual, "Visor", new Vector2(0.22f, 1.5f), new Vector2(0.45f, 0.12f), new Color(0.1f, 0.1f, 0.12f), 7);
+        Part(visual, "Shield (back)", new Vector2(-0.52f, 0.95f), new Vector2(0.2f, 1.5f), new Color(0.38f, 0.32f, 0.26f), 5);
+        var hand = new GameObject("Hand").transform;
+        hand.SetParent(visual, false);
+        hand.localPosition = new Vector3(0.55f, 1.05f, 0f);
+
+        var pc = go.AddComponent<PlayerController>();
+        pc.visual = visual;
+        pc.hand = hand;
+        pc.body = body;
+        pc.groundMask = 1 << GroundLayer;
+        pc.hittableMask = (1 << GroundLayer) | (1 << EnemyLayer);
+        return pc;
+    }
+
+    static Axe CreateAxe(PlayerController owner)
+    {
+        var go = new GameObject("Axe");
+        go.transform.position = owner.hand.position;
+
+        var visual = new GameObject("Visual").transform;
+        visual.SetParent(go.transform, false);
+        Part(visual, "Handle", Vector2.zero, new Vector2(0.12f, 0.9f), new Color(0.45f, 0.3f, 0.18f), 8);
+        Part(visual, "Head", new Vector2(0.14f, 0.32f), new Vector2(0.38f, 0.3f), new Color(0.8f, 0.82f, 0.85f), 9);
+
+        var plat = new GameObject("Platform") { layer = GroundLayer };
+        plat.transform.SetParent(go.transform, false);
+        var box = plat.AddComponent<BoxCollider2D>();
+        box.size = new Vector2(1.1f, 0.2f);
+        box.usedByEffector = true;
+        var eff = plat.AddComponent<PlatformEffector2D>();
+        eff.useOneWay = true;
+        eff.surfaceArc = 170f;
+
+        var axe = go.AddComponent<Axe>();
+        axe.owner = owner;
+        axe.visual = visual;
+        axe.platform = box;
+        axe.groundMask = 1 << GroundLayer;
+        axe.hittableMask = (1 << GroundLayer) | (1 << EnemyLayer);
+        return axe;
+    }
+
+    static void CreateEnemy(Transform parent, Vector2 center)
+    {
+        var go = new GameObject("Enemy_Dummy") { layer = EnemyLayer };
+        go.transform.SetParent(parent);
+        go.transform.position = center;
+
+        var rb = go.AddComponent<Rigidbody2D>();
+        rb.gravityScale = 4f;
+        rb.mass = 1f;
+        rb.freezeRotation = true;
+        rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+
+        var box = go.AddComponent<BoxCollider2D>();
+        box.size = new Vector2(0.8f, 1.6f);
+        box.sharedMaterial = noFriction;
+
+        var body = Part(go.transform, "Body", Vector2.zero, new Vector2(0.8f, 1.6f), EnemyColor, 5);
+        var dummy = go.AddComponent<EnemyDummy>();
+        dummy.body = body;
+    }
+
+    // ───────────────────────── Assets / Settings ─────────────────────────
+    static void EnsureLayer(int index, string name)
+    {
+        var tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+        var layer = tagManager.FindProperty("layers").GetArrayElementAtIndex(index);
+        if (string.IsNullOrEmpty(layer.stringValue))
+        {
+            layer.stringValue = name;
+            tagManager.ApplyModifiedProperties();
+        }
+        else if (layer.stringValue != name)
+        {
+            Debug.LogWarning($"[Anathema] Layer {index} is '{layer.stringValue}', expected '{name}'.");
+        }
+    }
+
+    static Sprite EnsureSquareSprite()
+    {
+        if (!File.Exists(SpritePath))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SpritePath));
+            var tex = new Texture2D(16, 16);
+            var pixels = new Color32[16 * 16];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(255, 255, 255, 255);
+            tex.SetPixels32(pixels);
+            File.WriteAllBytes(SpritePath, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(SpritePath);
+
+            var importer = (TextureImporter)AssetImporter.GetAtPath(SpritePath);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.spritePixelsPerUnit = 16;
+            importer.filterMode = FilterMode.Point;
+            importer.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Sprite>(SpritePath);
+    }
+
+    static PhysicsMaterial2D EnsureNoFriction()
+    {
+        var mat = AssetDatabase.LoadAssetAtPath<PhysicsMaterial2D>(MaterialPath);
+        if (mat) return mat;
+        mat = new PhysicsMaterial2D("NoFriction") { friction = 0f, bounciness = 0f };
+        AssetDatabase.CreateAsset(mat, MaterialPath);
+        AssetDatabase.SaveAssets();
+        return mat;
+    }
+}
