@@ -77,6 +77,12 @@ public class EnemyDummy : MonoBehaviour, IHittable
         return best;
     }
 
+    /// <summary>다른 적과의 충돌을 켜고 끈다 (벽 앞에 겹겹이 쌓일 때 끈다).</summary>
+    public void SetEnemyCollision(bool on)
+    {
+        rb.excludeLayers = on ? 0 : 1 << gameObject.layer;
+    }
+
     public float HalfWidth => col.bounds.extents.x;
     public Vector2 Velocity => rb.linearVelocity;
     public Collider2D Col => col;

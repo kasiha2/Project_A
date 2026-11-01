@@ -125,6 +125,8 @@ public class PlayerController : MonoBehaviour
     public float ledgeHangDrop = 1.5f;
     public float ledgeHangTime = 0.1f;
     public float ledgeClimbTime = 0.28f;
+    [Tooltip("벽에 박혔을 때 벽 꼭대기가 발에서 이 높이 안이면 가장자리를 잡고 올라갈 수 있다")]
+    public float ledgeReach = 2.4f;
     float pullFlightTime;
 
     [Header("Axe Dash (박힌 도끼로 돌진)")]
@@ -668,8 +670,12 @@ public class PlayerController : MonoBehaviour
     }
 
     /// <summary>
-    /// 돌진 한 스텝: 앞의 적을 휘말리게 하고 몸 앞에서 밀고 간다. 벽에 막힌 줄은 포개지며 눌리고,
-    /// 플레이어가 더미에 닿으면 한꺼번에 압사. 반환값: 지금 밀고 있는 적 수 (가속 저항 계산용).
+    /// 돌진 한 스텝: 앞의 적을 휘말리게 하고 몸 앞에서 밀고 간다.
+    /// - 맞닿아 밀리는 적들은 앞 적에 바짝 붙여 줄로 쌓는다 (사이에 틈이 생기지 않게).
+    /// - 밀리던 적이 막는 벽에 닿는 순간, 그 적은 다른 모든 적과의 충돌이 사라진다.
+    ///   뒤의 적은 그 적을 지나쳐 벽에 닿고, 그 적도 충돌이 사라진다 → 벽 앞에 겹겹이 쌓인다.
+    /// - 플레이어가 더미에 닿으면 한꺼번에 압사.
+    /// 반환값: 지금 밀고 있는 적 수 (가속 저항 계산용).
     /// </summary>
     int PlowStep(Vector2 dir, float speed)
     {
@@ -687,6 +693,7 @@ public class PlayerController : MonoBehaviour
         var list = EnemiesInBox(boxCenter, boxSize, dirX);
         if (list.Count == 0)
         {
+            PinCarriedAtWall(dirX);
             UpdateCompress(dirX);
             return 0;
         }
@@ -694,9 +701,12 @@ public class PlayerController : MonoBehaviour
         bool caughtNew = false;
         foreach (var e in list) caughtNew |= Catch(e);
 
-        // 줄의 맨 앞이 막는 벽에 끼면 적끼리 충돌이 사라지며 벽 쪽으로 포개진다
-        var chain = BuildChain(list[0], dirX, out bool pinned);
-        if (pinned) AddToCompress(chain);
+        // 몸 앞에서부터 맞닿은 적들의 줄
+        var chain = BuildChain(list[0], dirX, out _);
+        foreach (var e in chain) if (e.Alive) caughtNew |= Catch(e);
+
+        // 벽에 닿은 적은 다른 적과의 충돌이 사라지며 벽 앞에 쌓인다
+        PinCarriedAtWall(dirX);
 
         int pushing = chain.Count;
         foreach (var e in list)
@@ -706,13 +716,26 @@ public class PlayerController : MonoBehaviour
             if (!PullInFront(e, dirX, frontX, carryVel)) e.Carry(carryVel);
         }
 
-        // 앞을 막고 있는 적까지 줄째로 밀어 준다
+        // 줄째로 밀기: 앞 적에 바짝 붙여 쌓는다 (벽 앞 더미에 들어간 적은 건너뛴다 → 뒤 적이 지나쳐 간다)
+        EnemyDummy prev = null;
         foreach (var e in chain)
         {
-            if (!e.Alive || compressing.Contains(e)) continue;
-            caughtNew |= Catch(e);
-            float wall = e.WallDistance(dirX, groundMask, carryRange, out Collider2D wallCol);
-            e.Carry(wall <= crushGap && IsBlockingWall(wallCol) ? Vector2.zero : carryVel);
+            if (!e.Alive) continue;
+            if (compressing.Contains(e)) { prev = null; continue; }
+            if (prev != null)
+            {
+                float want = prev.transform.position.x + dirX * (prev.HalfWidth + e.HalfWidth);
+                float delta = (want - e.transform.position.x) * dirX; // >0: 겹침(밀어냄), <0: 틈(당겨 붙임)
+                if (Mathf.Abs(delta) > 0.01f)
+                {
+                    float wallFree = e.WallDistance(dirX, groundMask, carryRange * 2f);
+                    float move = Mathf.Min(delta, wallFree);
+                    e.PushAhead(e.transform.position.x + dirX * move, carryVel);
+                }
+                else e.Carry(carryVel);
+            }
+            else if (!list.Contains(e)) e.Carry(carryVel);
+            prev = e;
         }
 
         UpdateCompress(dirX);
@@ -725,22 +748,24 @@ public class PlayerController : MonoBehaviour
         return pushing;
     }
 
-    // ── 벽에 막힌 줄: 적끼리 충돌을 끄고 벽 쪽으로 포개지며 눌린다 ──
+    // ── 벽 앞 더미: 벽에 닿은 적은 다른 적과의 충돌이 사라지고 벽 앞에 겹겹이 쌓인다 ──
     readonly HashSet<EnemyDummy> compressing = new();
-    readonly List<(Collider2D a, Collider2D b)> ignoredPairs = new();
 
-    void AddToCompress(List<EnemyDummy> chain)
+    /// <summary>휘말린 적 가운데 막는 벽에 닿은 적을 더미에 넣는다 (다른 적과 충돌 끔).</summary>
+    void PinCarriedAtWall(int dirX)
     {
-        foreach (var e in chain)
+        foreach (var e in carried)
         {
-            if (!e || !e.Alive || !compressing.Add(e)) continue;
-            foreach (var o in compressing)
-            {
-                if (o == e) continue;
-                Physics2D.IgnoreCollision(e.Col, o.Col, true);
-                ignoredPairs.Add((e.Col, o.Col));
-            }
+            if (!e || !e.Alive || compressing.Contains(e)) continue;
+            float wall = e.WallDistance(dirX, groundMask, carryRange, out Collider2D wallCol);
+            if (wall <= crushGap && IsBlockingWall(wallCol)) AddToCompress(e);
         }
+    }
+
+    void AddToCompress(EnemyDummy e)
+    {
+        if (!e || !e.Alive || !compressing.Add(e)) return;
+        e.SetEnemyCollision(false);
     }
 
     float PileWidth()
@@ -750,7 +775,7 @@ public class PlayerController : MonoBehaviour
         return w;
     }
 
-    /// <summary>눌리고 있는 적들을 벽 쪽으로 포개 모은다. 플레이어가 더미에 닿으면 한꺼번에 압사. 압사했으면 true.</summary>
+    /// <summary>더미의 적들을 벽에 붙여 둔다. 플레이어가 더미에 닿으면 한꺼번에 압사. 압사했으면 true.</summary>
     bool UpdateCompress(int dirX)
     {
         if (compressing.Count == 0) return false;
@@ -782,12 +807,11 @@ public class PlayerController : MonoBehaviour
         ClearCompress();
     }
 
-    /// <summary>눌림 해제: 적끼리 충돌을 원래대로.</summary>
+    /// <summary>더미 해제: 살아 있는 적은 다른 적과의 충돌을 되살린다.</summary>
     void ClearCompress()
     {
-        foreach (var (a, b) in ignoredPairs)
-            if (a && b) Physics2D.IgnoreCollision(a, b, false);
-        ignoredPairs.Clear();
+        foreach (var e in compressing)
+            if (e && e.Alive) e.SetEnemyCollision(true);
         compressing.Clear();
     }
 
@@ -915,7 +939,7 @@ public class PlayerController : MonoBehaviour
         if (wall && prevSpeed >= chargeEmbedMinSpeed && wallDist <= prevSpeed * dt * 1.5f + 0.03f
             && !(wall.TryGetComponent(out Breakable wb) && wb.Accepts(HitType.Charge)))
         {
-            ChargeWallImpact(wallDist, prevSpeed);
+            ChargeWallImpact(wallDist, prevSpeed, wall);
             return;
         }
 
@@ -1400,7 +1424,7 @@ public class PlayerController : MonoBehaviour
         }
         else
         {
-            EmbedInWall(dirX, dashNormal, point);
+            EmbedInWall(dirX, dashNormal, point, wallCol);
         }
     }
 
@@ -1411,7 +1435,7 @@ public class PlayerController : MonoBehaviour
     /// 물리 엔진이 밀어내지 않도록 박혀 있는 동안은 Kinematic으로 고정한다.
     /// 지금 위치가 벽 표면에 몸이 붙은 위치라고 가정한다.
     /// </summary>
-    void EmbedInWall(int dirX, Vector2 wallNormal, Vector2 point)
+    void EmbedInWall(int dirX, Vector2 wallNormal, Vector2 point, Collider2D wall)
     {
         Effects.Debris(new Bounds(point, new Vector3(0.4f, 1.5f, 0f)), WallDebrisColor, 12, wallNormal * 5f, 0.8f);
         impactDirX = dirX;
@@ -1426,12 +1450,35 @@ public class PlayerController : MonoBehaviour
         state = PlayerState.WallStick;
         stateTimer = 0f;
         stickInputArmed = moveInput == 0f;
+        stickLedge = FindWallLedge(wall, dirX);
     }
 
     bool stickInputArmed;
+    bool stickLedge; // 박힌 벽의 꼭대기를 잡고 올라갈 수 있는가
+
+    /// <summary>
+    /// 박힌 벽의 꼭대기가 손이 닿는 높이이고 그 위가 비어 있으면 가장자리 잡기 정보를 채운다.
+    /// (사슬 관절의 가장자리 잡기와 같은 ledgeInward / ledgeTop 을 쓴다)
+    /// </summary>
+    bool FindWallLedge(Collider2D wall, int dirX)
+    {
+        if (!wall) return false;
+        Bounds wb = wall.bounds;
+        float feet = stickFlushPos.y;
+        float rise = wb.max.y - feet;
+        if (rise < 0.3f || rise > ledgeReach) return false;
+        float faceX = dirX > 0 ? wb.min.x : wb.max.x;
+        Vector2 top = new(faceX + dirX * (col.bounds.extents.x + 0.15f), wb.max.y + 0.02f);
+        // 올라설 자리가 비어 있어야 한다 (한쪽 방향 발판은 무시)
+        foreach (var c in Physics2D.OverlapBoxAll(top + new Vector2(0f, col.bounds.extents.y + 0.05f), new Vector2(col.bounds.size.x * 0.9f, col.bounds.size.y * 0.9f), 0f, groundMask))
+            if (!c.usedByEffector) return false;
+        ledgeInward = dirX;
+        ledgeTop = top;
+        return true;
+    }
 
     /// <summary>관성 돌진으로 부서지지 않는 벽에 부딪힘: 휘말린 적은 한꺼번에 압사, 몸은 벽에 박힌다.</summary>
-    void ChargeWallImpact(float wallDist, float impactSpeed)
+    void ChargeWallImpact(float wallDist, float impactSpeed, Collider2D wall)
     {
         rb.position += new Vector2(chargeDir * wallDist, 0f); // 벽 표면에 딱 붙인다
         Bounds b = col.bounds;
@@ -1450,7 +1497,7 @@ public class PlayerController : MonoBehaviour
         Effects.Flash(point, new Vector2(0.35f, 3f), new Color(1f, 0.95f, 0.8f, 0.8f), 0.12f);
         CameraRig.HitStop(0.06f + 0.05f * k);
         CameraRig.Shake(0.25f + 0.2f * k, 0.3f);
-        EmbedInWall(chargeDir, new Vector2(-chargeDir, 0f), point);
+        EmbedInWall(chargeDir, new Vector2(-chargeDir, 0f), point, wall);
     }
 
     /// <summary>벽에 박혀 있다. 이동하거나 점프 키를 누르면 빠져나오기 시작한다.</summary>
@@ -1462,8 +1509,23 @@ public class PlayerController : MonoBehaviour
         // 벽 반대 방향을 누르거나, 점프를 누르면 빠져나온다
         if (moveInput == 0f) stickInputArmed = true;
         bool pressAway = moveInput * impactDirX < 0f;
-        bool wantsOut = (stickInputArmed && moveInput != 0f) || pressAway || Time.time - jumpPressedTime <= jumpBuffer;
-        if (stateTimer >= wallStickMinTime && wantsOut)
+        bool pressToward = stickInputArmed && moveInput * impactDirX > 0f;
+        bool jumpPressed = Time.time - jumpPressedTime <= jumpBuffer;
+        if (stateTimer < wallStickMinTime) return;
+
+        // 벽 꼭대기가 손에 닿으면: 벽 쪽 방향키 / W / 점프 → 가장자리를 잡고 올라간다 (반대 방향키는 빠져나와 떨어진다)
+        if (stickLedge && !pressAway && (pressToward || upHeld || jumpPressed))
+        {
+            jumpPressedTime = -10f;
+            SetBehindWall(false);
+            Vector2 wallPoint = (Vector2)col.bounds.center + new Vector2(impactDirX * col.bounds.extents.x, 0f);
+            Effects.Debris(new Bounds(wallPoint, new Vector3(0.3f, 1.4f, 0f)), WallDebrisColor, 6, stickNormal * 2f + Vector2.up * 2f, 0.6f);
+            StartLedgeClimb();
+            return;
+        }
+
+        bool wantsOut = (stickInputArmed && moveInput != 0f) || pressAway || jumpPressed;
+        if (wantsOut)
         {
             jumpPressedTime = -10f;
             exitFrom = rb.position;

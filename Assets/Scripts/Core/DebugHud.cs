@@ -55,6 +55,7 @@ public class DebugHud : MonoBehaviour
             "E  박힌 도끼 위로 튕겨 올라 발판에 서기 (관절이 있으면 불가)\n" +
             "Q  박힌 도끼로 돌진: 적을 모아 벽에 압사, 도끼 자동 회수\n" +
             "   관절이 있으면 첫 관절까지 날아가고, 위쪽 모서리면 가장자리를 잡고 올라간다\n" +
+            "벽에 박혔을 때: 꼭대기가 손에 닿으면 벽 쪽 키 / W / Space로 올라가기, 반대 키로 빠져나오기\n" +
             "1 ~ 4  튜토리얼 필드,  5  종합 코스,  0  기본 코스\n" +
             "R  재시작(현재 필드)    F1  도움말 끄기\n\n" +
             $"State: {player.State}   Attack: {player.CurrentAttackName}\n" +
