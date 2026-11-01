@@ -333,7 +333,9 @@ public class Axe : MonoBehaviour
     {
         Vector2 hand = owner.hand.position;
         Vector2 axePos = transform.position;
-        Collider2D stuckIn = State == AxeState.Stuck ? StuckCollider : null;
+        // 도끼가 박힌 벽도 무시하지 않는다: 사슬이 그 벽의 모서리를 감고 넘어온 뒤 같은 벽에 박히면
+        // 그 모서리 관절은 유지되어야 한다. (도끼 위치는 벽 표면에서 반지름만큼 떨어져 있어 박힌 자리에 걸리지 않는다)
+        Collider2D stuckIn = null;
 
         // 도끼 쪽 풀기: 바로 앞 관절을 건너뛰어도 곧게 보이면 그 관절은 필요 없다
         for (int guard = 0; guard < 4 && joints.Count > 0; guard++)
