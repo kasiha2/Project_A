@@ -57,8 +57,11 @@ public class PlayerController : MonoBehaviour
     public float chargeMaxSpeed = 12f;
     public float chargeAccel = 6f;
     [Range(0, 1)] public float chargeHitLevel = 0.35f;
-    [Range(0, 1)] public float chargeBreakLevel = 0.6f;
     public Vector2 chargeBoxSize = new(0.6f, 1.5f);
+    [Tooltip("돌진으로 적/벽을 밀기 시작하는 거리 (몸통 앞면 기준)")]
+    public float plowContactMargin = 0.1f;
+    [Tooltip("이 속도 이상으로 부서지지 않는 벽에 부딪히면 몸이 벽에 박힌다")]
+    public float chargeEmbedMinSpeed = 7f;
     public float chargeKnockback = 14f;
     public float plowRehitDelay = 0.25f;
     [Tooltip("밀고 있는 적이 1명 늘 때마다 가속이 줄어드는 정도 (2명부터 적용)")]
@@ -549,9 +552,9 @@ public class PlayerController : MonoBehaviour
         plowSpeed = speed;
         Bounds b = col.bounds;
         float frontX = b.center.x + dirX * b.extents.x;
-        // 몸 중심부터 앞쪽 판정 범위까지 덮는 상자
-        Vector2 boxCenter = new(b.center.x + dirX * (b.extents.x + chargeBoxSize.x) * 0.5f, b.center.y);
-        Vector2 boxSize = new(b.extents.x + chargeBoxSize.x, b.size.y);
+        // 몸 중심부터 몸통 앞면(+약간)까지 덮는 상자: 도끼 끝이 아니라 몸이 닿은 적부터 밀린다
+        Vector2 boxCenter = new(b.center.x + dirX * (b.extents.x + plowContactMargin) * 0.5f, b.center.y);
+        Vector2 boxSize = new(b.extents.x + plowContactMargin, b.size.y);
         // 위로 튀지 않도록 수평 속도로만 민다
         Vector2 carryVel = new(dirX * Mathf.Max(speed * Mathf.Abs(dir.x), walkSpeed) * 1.05f, 0f);
 
@@ -663,13 +666,23 @@ public class PlayerController : MonoBehaviour
     }
 
     /// <summary>플레이어 몸 앞쪽에서 벽까지의 거리.</summary>
-    float PlayerWallDistance(int dirX, float maxDistance)
+    float PlayerWallDistance(int dirX, float maxDistance) => PlayerWallDistance(dirX, maxDistance, out _);
+
+    /// <summary>플레이어 몸 앞쪽에서 벽까지의 거리와 그 벽. 한쪽 방향 발판(도끼 발판 등)은 벽으로 보지 않는다.</summary>
+    float PlayerWallDistance(int dirX, float maxDistance, out Collider2D wall)
     {
+        wall = null;
         Bounds b = col.bounds;
         Vector2 size = new(b.extents.x, b.size.y * 0.8f);
         float castHalf = b.extents.x * 0.5f;
-        var hit = Physics2D.BoxCast(b.center, size, 0f, new Vector2(dirX, 0f), castHalf + maxDistance, groundMask);
-        return hit.collider ? Mathf.Max(0f, hit.distance - castHalf) : float.PositiveInfinity;
+        float best = float.PositiveInfinity;
+        foreach (var hit in Physics2D.BoxCastAll(b.center, size, 0f, new Vector2(dirX, 0f), castHalf + maxDistance, groundMask))
+        {
+            if (hit.collider.usedByEffector) continue;
+            float d = Mathf.Max(0f, hit.distance - castHalf);
+            if (d < best) { best = d; wall = hit.collider; }
+        }
+        return best;
     }
 
     /// <summary>
@@ -733,36 +746,36 @@ public class PlayerController : MonoBehaviour
         }
 
         // 적을 밀고 있어도 돌진은 끊기지 않는다. 2명 이상이면 가속만 느려진다.
-        float speed = Mathf.Abs(rb.linearVelocity.x);
-        speed = Mathf.MoveTowards(Mathf.Max(speed, walkSpeed * 0.5f), chargeMaxSpeed,
+        float prevSpeed = Mathf.Abs(rb.linearVelocity.x);
+        float speed = Mathf.MoveTowards(Mathf.Max(prevSpeed, walkSpeed * 0.5f), chargeMaxSpeed,
             chargeAccel * ChargeAccelMultiplier(pushingCount) * dt);
         float level = Mathf.Clamp01((speed - walkSpeed) / (chargeMaxSpeed - walkSpeed));
 
         Bounds b = col.bounds;
-        Vector2 center = new(b.center.x + chargeDir * (b.extents.x + chargeBoxSize.x * 0.5f), b.center.y + 0.1f);
+        // 몸통 앞면에 닿는 얇은 상자 (도끼 끝이 아니라 몸이 닿아야 한다)
+        Vector2 frontSize = new(plowContactMargin * 2f, chargeBoxSize.y);
+        Vector2 center = new(b.center.x + chargeDir * (b.extents.x + plowContactMargin), b.center.y + 0.1f);
 
-        // 부서지는 지형
-        foreach (var c in Physics2D.OverlapBoxAll(center, chargeBoxSize, 0f, groundMask))
+        // 부서지는 벽: 관성 돌진으로 부딪히면 속도와 상관없이 부순다
+        foreach (var c in Physics2D.OverlapBoxAll(center, frontSize, 0f, groundMask))
         {
             if (!c.TryGetComponent(out Breakable br) || !br.Accepts(HitType.Charge) || hitSet.Contains(br)) continue;
-            if (level >= chargeBreakLevel)
-            {
-                hitSet.Add(br);
-                br.TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = center, power = level });
-                speed *= 0.85f;
-            }
-            else
-            {
-                // 속도가 부족하면 튕겨 나온다
-                rb.linearVelocity = new Vector2(-chargeDir * 3f, 3f);
-                CameraRig.Shake(0.12f, 0.12f);
-                state = PlayerState.Idle;
-                return;
-            }
+            hitSet.Add(br);
+            br.TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = center, power = level });
+            speed *= 0.85f;
         }
 
-        // 적: 휘말리게 해서 몸 앞에서 밀고 간다. 바리케이드를 부술 속도면 그 벽 앞에서는 압사하지 않는다
-        plowCanBreak = level >= chargeBreakLevel;
+        // 부서지지 않는 벽: 충분히 빠르면 몸이 벽에 박힌다
+        float wallDist = PlayerWallDistance(chargeDir, prevSpeed * dt * 2f + 0.1f, out Collider2D wall);
+        if (wall && prevSpeed >= chargeEmbedMinSpeed && wallDist <= prevSpeed * dt * 1.5f + 0.03f
+            && !(wall.TryGetComponent(out Breakable wb) && wb.Accepts(HitType.Charge)))
+        {
+            ChargeWallImpact(wallDist, prevSpeed);
+            return;
+        }
+
+        // 적: 휘말리게 해서 몸 앞에서 밀고 간다. 관성 돌진은 부서지는 벽을 부수므로 그 벽 앞에서는 압사하지 않는다
+        plowCanBreak = true;
         pushingCount = PlowStep(new Vector2(chargeDir, 0f), speed);
 
         rb.linearVelocity = new Vector2(chargeDir * speed, rb.linearVelocity.y);
@@ -1070,29 +1083,69 @@ public class PlayerController : MonoBehaviour
         }
         else
         {
-            // 튕겨 나오지 않고 몸의 일부가 벽 속으로 파고들어 박힌 채 멈춘다.
-            // 물리 엔진이 밀어내지 않도록 박혀 있는 동안은 Kinematic으로 고정한다.
-            Effects.Debris(new Bounds(point, new Vector3(0.4f, 1.5f, 0f)), WallDebrisColor, 12, dashNormal * 5f, 0.8f);
-            impactDirX = dirX;
-            stickFlushPos = rb.position;
-            stickNormal = dashNormal;
-            rb.linearVelocity = Vector2.zero;
-            rb.bodyType = RigidbodyType2D.Kinematic;
-            rb.position = stickFlushPos + dashDir * (col.bounds.size.x * wallEmbedDepth);
-            SetBehindWall(true);
-            state = PlayerState.WallStick;
-            stateTimer = 0f;
+            EmbedInWall(dirX, dashNormal, point);
         }
     }
 
     static readonly Color WallDebrisColor = new(0.35f, 0.36f, 0.38f);
+
+    /// <summary>
+    /// 튕겨 나오지 않고 몸의 일부가 벽 속으로 파고들어 박힌 채 멈춘다 (도끼 돌진 / 관성 돌진 공통).
+    /// 물리 엔진이 밀어내지 않도록 박혀 있는 동안은 Kinematic으로 고정한다.
+    /// 지금 위치가 벽 표면에 몸이 붙은 위치라고 가정한다.
+    /// </summary>
+    void EmbedInWall(int dirX, Vector2 wallNormal, Vector2 point)
+    {
+        Effects.Debris(new Bounds(point, new Vector3(0.4f, 1.5f, 0f)), WallDebrisColor, 12, wallNormal * 5f, 0.8f);
+        impactDirX = dirX;
+        SetFacing(dirX);
+        stickFlushPos = rb.position;
+        stickNormal = wallNormal;
+        rb.linearVelocity = Vector2.zero;
+        rb.gravityScale = 0f;
+        rb.bodyType = RigidbodyType2D.Kinematic;
+        rb.position = stickFlushPos + new Vector2(dirX, 0f) * (col.bounds.size.x * wallEmbedDepth);
+        SetBehindWall(true);
+        state = PlayerState.WallStick;
+        stateTimer = 0f;
+        stickInputArmed = moveInput == 0f;
+    }
+
+    bool stickInputArmed;
+
+    /// <summary>관성 돌진으로 부서지지 않는 벽에 부딪힘: 휘말린 적은 한꺼번에 압사, 몸은 벽에 박힌다.</summary>
+    void ChargeWallImpact(float wallDist, float impactSpeed)
+    {
+        rb.position += new Vector2(chargeDir * wallDist, 0f); // 벽 표면에 딱 붙인다
+        Bounds b = col.bounds;
+        Vector2 point = new(b.center.x + chargeDir * b.extents.x, b.center.y);
+
+        // 몸 앞/몸과 겹친 적, 벽 앞 더미, 휘말린 적 전부 한꺼번에 압사
+        foreach (var c in Physics2D.OverlapBoxAll((Vector2)b.center + new Vector2(chargeDir * b.extents.x * 0.5f, 0f), new Vector2(b.size.x + 1.2f, b.size.y), 0f, EnemyMask))
+            if (c.TryGetComponent(out EnemyDummy e) && e.Alive) carried.Add(e);
+        foreach (var e in compressing) if (e && e.Alive) carried.Add(e);
+        chainBuf.Clear();
+        foreach (var e in carried) if (e && e.Alive && e.WallDistance(chargeDir, groundMask, carryRange * 2f) <= carryRange * 2f) chainBuf.Add(e);
+        CrushChain(chainBuf, chargeDir);
+        ClearCompress();
+
+        float k = Mathf.InverseLerp(chargeEmbedMinSpeed, chargeMaxSpeed, impactSpeed);
+        Effects.Flash(point, new Vector2(0.35f, 3f), new Color(1f, 0.95f, 0.8f, 0.8f), 0.12f);
+        CameraRig.HitStop(0.06f + 0.05f * k);
+        CameraRig.Shake(0.25f + 0.2f * k, 0.3f);
+        EmbedInWall(chargeDir, new Vector2(-chargeDir, 0f), point);
+    }
 
     /// <summary>벽에 박혀 있다. 이동하거나 점프 키를 누르면 빠져나오기 시작한다.</summary>
     void WallStickUpdate(float dt)
     {
         stateTimer += dt;
         rb.linearVelocity = Vector2.zero;
-        bool wantsOut = moveInput != 0f || Time.time - jumpPressedTime <= jumpBuffer;
+        // 박힐 때 누르고 있던 방향키(관성 돌진)로 바로 빠져나오지 않도록: 한 번 뗐다가 다시 누르거나,
+        // 벽 반대 방향을 누르거나, 점프를 누르면 빠져나온다
+        if (moveInput == 0f) stickInputArmed = true;
+        bool pressAway = moveInput * impactDirX < 0f;
+        bool wantsOut = (stickInputArmed && moveInput != 0f) || pressAway || Time.time - jumpPressedTime <= jumpBuffer;
         if (stateTimer >= wallStickMinTime && wantsOut)
         {
             jumpPressedTime = -10f;
