@@ -4,7 +4,10 @@ using UnityEngine;
 public enum AxeState { Held, Flying, Stuck, Returning }
 
 /// <summary>
-/// 도끼: 보유 → 비행 → 박힘 → 귀환.
+/// 사슬 달린 도끼: 보유 → 비행 → 박힘 → 귀환.
+/// - holdToFly = true : 던지기 키를 누르는 동안 계속 날아가고, 떼면 돌아온다. 벽에 박히면 떼도 박힌 채로 남는다.
+/// - holdToFly = false: 장애물을 만날 때까지 날아가고, 다시 누르면 돌아온다.
+/// 사슬 길이가 최대 사거리이며, 끝까지 늘어나면 자동으로 돌아온다.
 /// 벽에 박히면 One-way 발판이 되고, 회수할 때는 베지어 곡선으로 돌아오며 경로상의 적을 친다.
 /// </summary>
 public class Axe : MonoBehaviour
@@ -16,8 +19,10 @@ public class Axe : MonoBehaviour
     public LayerMask hittableMask;
 
     [Header("Throw")]
+    public bool holdToFly = true;
+    public float minFlightTime = 0.12f;  // 짧게 눌러도 이만큼은 날아간다
     public float throwSpeed = 22f;
-    public float maxDistance = 13f;
+    public float chainLength = 14f;
     public float radius = 0.25f;
     public float spinSpeed = 1200f;
 
@@ -29,6 +34,11 @@ public class Axe : MonoBehaviour
     public int damage = 2;
     public float knockback = 7f;
 
+    [Header("Chain")]
+    public float linkSpacing = 0.28f;
+    public Vector2 linkSize = new(0.18f, 0.1f);
+    public Color linkColor = new(0.62f, 0.62f, 0.66f);
+
     public AxeState State { get; private set; } = AxeState.Held;
     public bool IsStuckInWall => State == AxeState.Stuck && Mathf.Abs(stuckNormal.x) > 0.5f;
 
@@ -37,13 +47,16 @@ public class Axe : MonoBehaviour
         ? (Vector2)platform.transform.position + Vector2.up * 0.15f
         : (Vector2)transform.position + stuckNormal * 0.6f;
 
-    Vector2 dir, throwOrigin, stuckNormal, returnStart;
-    float returnT;
+    Vector2 dir, stuckNormal, returnStart;
+    float returnT, flightTime;
     readonly HashSet<Component> hitSet = new();
+    readonly List<SpriteRenderer> links = new();
+    Transform chainRoot;
 
     void Start()
     {
         if (platform) platform.enabled = false;
+        chainRoot = new GameObject("Chain").transform;
     }
 
     void Update()
@@ -53,7 +66,9 @@ public class Axe : MonoBehaviour
         {
             case AxeState.Held:
                 transform.position = owner.hand.position;
-                visual.localRotation = Quaternion.Euler(0f, 0f, owner.Facing > 0 ? -35f : 35f);
+                // 바라보는 방향에 맞춰 좌우 반전 후 앞쪽으로 기울인다
+                visual.localScale = new Vector3(owner.Facing, 1f, 1f);
+                visual.localRotation = Quaternion.Euler(0f, 0f, -35f * owner.Facing);
                 break;
             case AxeState.Flying:
                 Fly(dt);
@@ -64,12 +79,18 @@ public class Axe : MonoBehaviour
         }
     }
 
+    void LateUpdate()
+    {
+        DrawChain();
+    }
+
     public void Throw(Vector2 origin, Vector2 direction)
     {
         State = AxeState.Flying;
         transform.position = origin;
-        throwOrigin = origin;
         dir = direction.normalized;
+        flightTime = 0f;
+        visual.localScale = Vector3.one;
         hitSet.Clear();
         platform.enabled = false;
     }
@@ -86,6 +107,13 @@ public class Axe : MonoBehaviour
 
     void Fly(float dt)
     {
+        flightTime += dt;
+        if (holdToFly && !owner.ThrowHeld && flightTime >= minFlightTime)
+        {
+            Recall();
+            return;
+        }
+
         Vector2 pos = transform.position;
         float step = throwSpeed * dt;
         RaycastHit2D wall = Physics2D.CircleCast(pos, radius, dir, step, groundMask);
@@ -102,7 +130,8 @@ public class Axe : MonoBehaviour
         visual.Rotate(0f, 0f, -spinSpeed * dt * Mathf.Sign(dir.x == 0 ? 1 : dir.x));
         HitAlong(pos);
 
-        if (Vector2.Distance(pos, throwOrigin) >= maxDistance) Recall();
+        // 사슬이 끝까지 풀리면 돌아온다
+        if (Vector2.Distance(pos, owner.hand.position) >= chainLength) Recall();
     }
 
     void Stick(Vector2 normal)
@@ -165,5 +194,48 @@ public class Axe : MonoBehaviour
             CameraRig.HitStop(0.04f);
             CameraRig.Shake(0.1f, 0.1f);
         }
+    }
+
+    // 손과 도끼 사이에 사슬 고리를 늘어놓는다
+    void DrawChain()
+    {
+        if (!chainRoot) return;
+        int needed = 0;
+        if (State != AxeState.Held)
+        {
+            Vector2 a = owner.hand.position;
+            Vector2 b = transform.position;
+            Vector2 d = b - a;
+            float len = d.magnitude;
+            needed = Mathf.FloorToInt(len / linkSpacing);
+            if (needed > 0)
+            {
+                float angle = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+                for (int i = 0; i < needed; i++)
+                {
+                    var link = GetLink(i);
+                    link.transform.position = a + d * ((i + 0.5f) / needed);
+                    // 고리를 번갈아 눕혀서 사슬처럼 보이게
+                    link.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+                    link.transform.localScale = i % 2 == 0
+                        ? new Vector3(linkSize.x, linkSize.y, 1f)
+                        : new Vector3(linkSize.x * 0.8f, linkSize.y * 0.45f, 1f);
+                    link.enabled = true;
+                }
+            }
+        }
+        for (int i = needed; i < links.Count; i++) links[i].enabled = false;
+    }
+
+    SpriteRenderer GetLink(int i)
+    {
+        while (links.Count <= i)
+        {
+            var sr = Effects.Quad(Vector2.zero, linkSize, linkColor, 7);
+            sr.name = "Link";
+            sr.transform.SetParent(chainRoot, true);
+            links.Add(sr);
+        }
+        return links[i];
     }
 }

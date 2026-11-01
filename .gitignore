@@ -36,3 +36,10 @@ Thumbs.db
 *.unitypackage
 *.app
 crashlytics-build.properties
+
+# Claude 작업공간: 문서(.md)는 포함, 이미지/영상은 제외
+/ClaudeWorkingSpace/**/*.png
+/ClaudeWorkingSpace/**/*.jpg
+/ClaudeWorkingSpace/**/*.jpeg
+/ClaudeWorkingSpace/**/*.gif
+/ClaudeWorkingSpace/**/*.mp4

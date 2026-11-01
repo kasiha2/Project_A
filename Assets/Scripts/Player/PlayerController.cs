@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-public enum PlayerState { Idle, Move, Charge, Attack, Throw, Pull, Slam }
+public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pull, Slam }
 
 [System.Serializable]
 public class AttackData
@@ -23,7 +23,8 @@ public class AttackData
 
 /// <summary>
 /// 중갑 기사 조작 프로토타입.
-/// 무겁게 가속하는 이동, 낮은 점프, 관성 돌진, 착지 충격파/내려찍기, 도끼(방패) 콤보, 도끼 투척/회수/끌어당기기.
+/// 무겁게 가속하는 이동, 더블 점프/슈퍼 점프, 관성 돌진, 착지 충격파/내려찍기,
+/// 도끼(방패) 콤보, 사슬 도끼 투척/회수/몸 날리기, 벽 압사.
 /// </summary>
 [RequireComponent(typeof(Rigidbody2D))]
 public class PlayerController : MonoBehaviour
@@ -41,9 +42,18 @@ public class PlayerController : MonoBehaviour
     public float groundAccel = 18f;
     public float groundDecel = 28f;
     public float airAccel = 8f;
-    public float jumpVelocity = 9f;
     public float coyoteTime = 0.08f;
     public float jumpBuffer = 0.12f;
+
+    [Header("Jump")]
+    public float jumpVelocity = 9f;
+    public float doubleJumpVelocity = 8f;
+    public int airJumps = 1;
+    [Tooltip("서서 점프 키를 누르고 있으면 힘을 모은다. 이 시간만큼 모으면 최대 높이.")]
+    public float superJumpChargeTime = 0.8f;
+    [Tooltip("이 시간보다 짧게 누르면 일반 점프")]
+    public float superJumpTapTime = 0.12f;
+    public float superJumpMaxHeight = 3.5f;
 
     [Header("Charge (관성 돌진)")]
     public float chargeMaxSpeed = 12f;
@@ -52,19 +62,22 @@ public class PlayerController : MonoBehaviour
     [Range(0, 1)] public float chargeBreakLevel = 0.6f;
     public Vector2 chargeBoxSize = new(0.6f, 1.5f);
     public float chargeKnockback = 14f;
-    public float chargeRehitDelay = 0.25f;
+    public float plowRehitDelay = 0.25f;
     public Color chargeColor = new(1f, 0.55f, 0.2f);
 
     [Header("Landing / Slam")]
     public float shockwaveFallSpeed = 15f;
     public float slamSpeed = 24f;
     public float shockwaveRadius = 2.5f;
-    public float slamShockwaveRadius = 3.5f;
+    public float slamShockwaveRadius = 3f;
+    public float slamRadiusPerHeight = 0.3f;
     public float shockwaveKnockback = 10f;
     public float slamRecovery = 0.25f;
 
     [Header("Melee")]
     public float inputBufferTime = 0.25f;
+    [Tooltip("공격 중에도 느리게 이동할 수 있는 속도")]
+    public float attackMoveSpeed = 1.5f;
     public AttackData[] axeCombo =
     {
         new() { name = "Axe 1", windup = 0.14f, active = 0.08f, recovery = 0.22f, damage = 1, knockback = new(4f, 2f), boxOffset = new(1.1f, 1f), boxSize = new(1.6f, 1.2f), lunge = 1.5f, hitStop = 0.05f, shake = 0.08f },
@@ -82,6 +95,7 @@ public class PlayerController : MonoBehaviour
     public float throwRecovery = 0.15f;
     public float pullSpeed = 18f;
     public float pullMaxTime = 0.9f;
+    public int pullDamage = 2;
 
     [Header("Respawn")]
     public float killY = -12f;
@@ -90,36 +104,54 @@ public class PlayerController : MonoBehaviour
     public PlayerState State => state;
     public int Facing { get; private set; } = 1;
     public bool Grounded => grounded;
+    public bool ThrowHeld { get; private set; }
     public float ChargeLevel => Mathf.Clamp01((Mathf.Abs(rb.linearVelocity.x) - walkSpeed) / (chargeMaxSpeed - walkSpeed));
+    public float SuperJumpLevel => state == PlayerState.SuperJumpCharge ? SuperJumpT : 0f;
     public string CurrentAttackName => state == PlayerState.Attack && curAttack != null ? curAttack.name : "-";
+
+    /// <summary>자동 테스트/연출용 입력. 설정되어 있으면 키보드 대신 사용한다.
+    /// jumpHeld/throwHeld는 누르고 있는 상태, 나머지 버튼은 한 번 읽히면 자동으로 꺼진다.</summary>
+    public struct ScriptedInput
+    {
+        public float move;
+        public bool up, charge, jumpHeld, throwHeld, attack, pull, slam;
+    }
+    [System.NonSerialized] public ScriptedInput? scripted;
 
     Rigidbody2D rb;
     Collider2D col;
     PlayerState state;
     Color baseColor;
     float defaultGravity;
+    float Gravity => Mathf.Abs(Physics2D.gravity.y) * defaultGravity;
+    LayerMask EnemyMask => hittableMask & ~groundMask;
 
     // input
     float moveInput;
-    bool upHeld, chargeHeld;
+    bool upHeld, chargeHeld, jumpHeld;
     float jumpPressedTime = -10f, attackPressedTime = -10f;
     bool throwLatch, pullLatch, slamLatch;
 
-    // ground
+    // ground / air
     bool grounded;
     float lastGroundedTime = -10f;
     float maxFallSpeed;
+    float apexY;
+    int airJumpsLeft;
 
     // state data
     float stateTimer;
     int chargeDir;
     readonly HashSet<Component> hitSet = new();
-    readonly Dictionary<Component, float> chargeHitTime = new();
+    readonly Dictionary<Component, float> plowHitTime = new();
     AttackData curAttack;
     int comboIndex;
     bool actionDone;
     Vector2 pullTarget;
     bool slamLanded;
+    bool wasPlowing;
+
+    float SuperJumpT => Mathf.Clamp01((stateTimer - superJumpTapTime) / Mathf.Max(0.01f, superJumpChargeTime - superJumpTapTime));
 
     void Awake()
     {
@@ -130,64 +162,66 @@ public class PlayerController : MonoBehaviour
         respawnPoint = transform.position;
     }
 
-    /// <summary>자동 테스트/연출용 입력. 설정되어 있으면 키보드 대신 사용한다.
-    /// 버튼(jump/attack/throwAxe/pull/slam)은 한 번 읽히면 자동으로 꺼진다.</summary>
-    public struct ScriptedInput
-    {
-        public float move;
-        public bool up, charge, jump, attack, throwAxe, pull, slam;
-    }
-    [System.NonSerialized] public ScriptedInput? scripted;
-
     // ───────────────────────── Input ─────────────────────────
     void Update()
     {
+        bool prevJump = jumpHeld, prevThrow = ThrowHeld;
+        bool attackPressed = false, pullPressed = false, slamPressed = false, throwNow, jumpNow;
+
         if (scripted.HasValue)
         {
-            ReadScripted();
-            UpdateTint();
-            return;
+            var s = scripted.Value;
+            moveInput = Mathf.Clamp(s.move, -1f, 1f);
+            upHeld = s.up;
+            chargeHeld = s.charge;
+            jumpNow = s.jumpHeld;
+            throwNow = s.throwHeld;
+            attackPressed = s.attack;
+            pullPressed = s.pull;
+            slamPressed = s.slam;
+            s.attack = s.pull = s.slam = false;
+            scripted = s;
+        }
+        else
+        {
+            var kb = Keyboard.current;
+            if (kb == null) return;
+            var mouse = Mouse.current;
+
+            moveInput = 0f;
+            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveInput -= 1f;
+            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveInput += 1f;
+            upHeld = kb.wKey.isPressed || kb.upArrowKey.isPressed;
+            chargeHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+            jumpNow = kb.spaceKey.isPressed;
+            throwNow = kb.kKey.isPressed || (mouse != null && mouse.rightButton.isPressed);
+            attackPressed = kb.jKey.wasPressedThisFrame || (mouse != null && mouse.leftButton.wasPressedThisFrame);
+            pullPressed = kb.eKey.wasPressedThisFrame || kb.lKey.wasPressedThisFrame;
+            slamPressed = kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame;
+            if (kb.rKey.wasPressedThisFrame) SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
-        var kb = Keyboard.current;
-        if (kb == null) return;
-        var mouse = Mouse.current;
+        jumpHeld = jumpNow;
+        ThrowHeld = throwNow;
+        if (jumpHeld && !prevJump) jumpPressedTime = Time.time;
+        if (ThrowHeld && !prevThrow) throwLatch = true;
+        if (attackPressed) attackPressedTime = Time.time;
+        if (pullPressed) pullLatch = true;
+        if (slamPressed) slamLatch = true;
 
-        moveInput = 0f;
-        if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveInput -= 1f;
-        if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveInput += 1f;
-        upHeld = kb.wKey.isPressed || kb.upArrowKey.isPressed;
-        chargeHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-
-        if (kb.spaceKey.wasPressedThisFrame) jumpPressedTime = Time.time;
-        if (kb.jKey.wasPressedThisFrame || (mouse != null && mouse.leftButton.wasPressedThisFrame)) attackPressedTime = Time.time;
-        if (kb.kKey.wasPressedThisFrame || (mouse != null && mouse.rightButton.wasPressedThisFrame)) throwLatch = true;
-        if (kb.eKey.wasPressedThisFrame || kb.lKey.wasPressedThisFrame) pullLatch = true;
-        if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) slamLatch = true;
-        if (kb.rKey.wasPressedThisFrame) SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-
-        UpdateTint();
+        UpdateVisual();
     }
 
-    void ReadScripted()
-    {
-        var s = scripted.Value;
-        moveInput = Mathf.Clamp(s.move, -1f, 1f);
-        upHeld = s.up;
-        chargeHeld = s.charge;
-        if (s.jump) jumpPressedTime = Time.time;
-        if (s.attack) attackPressedTime = Time.time;
-        if (s.throwAxe) throwLatch = true;
-        if (s.pull) pullLatch = true;
-        if (s.slam) slamLatch = true;
-        s.jump = s.attack = s.throwAxe = s.pull = s.slam = false;
-        scripted = s;
-    }
-
-    void UpdateTint()
+    void UpdateVisual()
     {
         if (body)
             body.color = state == PlayerState.Charge ? Color.Lerp(baseColor, chargeColor, ChargeLevel) : baseColor;
+        if (visual)
+        {
+            // 슈퍼 점프를 모으는 동안 웅크린다
+            float squash = state == PlayerState.SuperJumpCharge ? 1f - 0.25f * SuperJumpT : 1f;
+            visual.localScale = new Vector3(Facing, squash, 1f);
+        }
     }
 
     // ───────────────────────── Physics / State ─────────────────────────
@@ -204,6 +238,7 @@ public class PlayerController : MonoBehaviour
                 TryStartActions();
                 break;
             case PlayerState.Charge: ChargeUpdate(dt); break;
+            case PlayerState.SuperJumpCharge: SuperJumpChargeUpdate(dt); break;
             case PlayerState.Attack: AttackUpdate(dt); break;
             case PlayerState.Throw: ThrowUpdate(dt); break;
             case PlayerState.Pull: PullUpdate(dt); break;
@@ -212,9 +247,11 @@ public class PlayerController : MonoBehaviour
 
         throwLatch = pullLatch = slamLatch = false;
 
-        // 가속이 붙은 돌진 중에는 적과 몸이 부딪혀 멈추지 않고 뚫고 지나가며 날려 버린다
-        bool plowing = state == PlayerState.Charge && ChargeLevel >= chargeHitLevel;
-        rb.excludeLayers = plowing ? (LayerMask)(hittableMask & ~groundMask) : (LayerMask)0;
+        // 가속이 붙은 돌진이나 도끼로 몸을 날릴 때는 적과 몸이 부딪혀 멈추지 않고 뚫고 지나가며 날려 버린다
+        bool plowing = (state == PlayerState.Charge && ChargeLevel >= chargeHitLevel) || state == PlayerState.Pull;
+        if (wasPlowing && !plowing) CrushOverlapping(Facing);
+        wasPlowing = plowing;
+        rb.excludeLayers = plowing ? EnemyMask : (LayerMask)0;
 
         if (transform.position.y < killY) Respawn();
     }
@@ -226,18 +263,32 @@ public class PlayerController : MonoBehaviour
             0f, Vector2.down, 0.08f, groundMask);
         bool now = hit.collider && rb.linearVelocity.y <= 0.1f;
 
-        if (!grounded) maxFallSpeed = Mathf.Max(maxFallSpeed, -rb.linearVelocity.y);
+        if (!grounded)
+        {
+            maxFallSpeed = Mathf.Max(maxFallSpeed, -rb.linearVelocity.y);
+            apexY = Mathf.Max(apexY, transform.position.y);
+        }
         if (now && !grounded) OnLand();
+        if (!now && grounded) apexY = transform.position.y; // 땅을 떠난 순간부터 최고점 추적
         grounded = now;
-        if (grounded) lastGroundedTime = Time.time;
+        if (grounded)
+        {
+            lastGroundedTime = Time.time;
+            airJumpsLeft = airJumps;
+        }
     }
 
     void OnLand()
     {
         bool slam = state == PlayerState.Slam;
-        if (slam || maxFallSpeed >= shockwaveFallSpeed)
-            Shockwave(slam ? slamShockwaveRadius : shockwaveRadius, slam);
+        float dropHeight = Mathf.Max(0f, apexY - transform.position.y);
+        if (slam)
+            Shockwave(slamShockwaveRadius + slamRadiusPerHeight * dropHeight, HitType.Slam, dropHeight);
+        else if (maxFallSpeed >= shockwaveFallSpeed)
+            Shockwave(shockwaveRadius, HitType.Shockwave, dropHeight);
+
         maxFallSpeed = 0f;
+        apexY = transform.position.y;
         if (slam)
         {
             slamLanded = true;
@@ -253,17 +304,71 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
         if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
         state = Mathf.Abs(vx) > 0.1f ? PlayerState.Move : PlayerState.Idle;
-        TryJump();
+        TryJump(true);
     }
 
-    bool TryJump()
+    /// <summary>
+    /// 땅(코요테 타임 포함): 멈춰 서 있으면 슈퍼 점프 모으기 시작, 움직이고 있으면 바로 일반 점프.
+    /// 공중: 남은 공중 점프가 있으면 더블 점프.
+    /// </summary>
+    bool TryJump(bool allowSuper)
     {
-        if (Time.time - jumpPressedTime > jumpBuffer || Time.time - lastGroundedTime > coyoteTime) return false;
-        rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpVelocity);
-        jumpPressedTime = -10f;
+        if (Time.time - jumpPressedTime > jumpBuffer) return false;
+
+        if (Time.time - lastGroundedTime <= coyoteTime)
+        {
+            jumpPressedTime = -10f;
+            bool standing = grounded && Mathf.Abs(moveInput) < 0.01f && Mathf.Abs(rb.linearVelocity.x) < 0.5f;
+            if (allowSuper && standing && jumpHeld)
+            {
+                state = PlayerState.SuperJumpCharge;
+                stateTimer = 0f;
+                return true;
+            }
+            Launch(jumpVelocity);
+            return true;
+        }
+
+        if (airJumpsLeft > 0)
+        {
+            jumpPressedTime = -10f;
+            airJumpsLeft--;
+            Launch(doubleJumpVelocity);
+            Effects.Ring((Vector2)transform.position, 0.8f, new Color(0.8f, 0.85f, 1f, 0.5f));
+            return true;
+        }
+        return false;
+    }
+
+    void Launch(float velocity)
+    {
+        rb.linearVelocity = new Vector2(rb.linearVelocity.x, velocity);
         lastGroundedTime = -10f;
+        if (grounded) apexY = transform.position.y;
         grounded = false;
-        return true;
+    }
+
+    void SuperJumpChargeUpdate(float dt)
+    {
+        stateTimer += dt;
+        float vx = Mathf.MoveTowards(rb.linearVelocity.x, 0f, groundDecel * dt);
+        rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
+        if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
+
+        if (!grounded)
+        {
+            state = PlayerState.Idle;
+            return;
+        }
+        if (!jumpHeld)
+        {
+            // 짧게 누르면 일반 점프, 오래 누를수록 최대 높이까지
+            float normalHeight = jumpVelocity * jumpVelocity / (2f * Gravity);
+            float height = Mathf.Lerp(normalHeight, superJumpMaxHeight, SuperJumpT);
+            state = PlayerState.Idle;
+            Launch(Mathf.Sqrt(2f * Gravity * height));
+            if (SuperJumpT > 0.5f) CameraRig.Shake(0.1f * SuperJumpT, 0.12f);
+        }
     }
 
     void TryStartActions()
@@ -284,7 +389,85 @@ public class PlayerController : MonoBehaviour
     {
         if (dir == 0) return;
         Facing = dir;
-        if (visual) visual.localScale = new Vector3(dir, 1f, 1f);
+    }
+
+    // ───────────────────────── Plow (돌진/몸 날리기 공통) ─────────────────────────
+    [Header("Crush (압사)")]
+    [Tooltip("적 뒤 벽까지 이 거리 안이면 날려 보내지 않고 벽까지 밀고 간다")]
+    public float carryRange = 1.5f;
+    [Tooltip("적과 벽 사이가 이 거리 이하로 좁아지면 압사")]
+    public float crushGap = 0.35f;
+
+    /// <summary>
+    /// 앞쪽 상자 안의 적을 들이받는다.
+    /// 벽 가까이 있는 적은 벽까지 떠밀고 가고, 벽에 끼면 압사시킨다.
+    /// </summary>
+    void PlowEnemies(Vector2 center, Vector2 size, Vector2 pushDir, float strength, HitType type, int damage, float carrySpeed)
+    {
+        int dirX = pushDir.x >= 0f ? 1 : -1;
+        bool hitAny = false;
+        foreach (var c in Physics2D.OverlapBoxAll(center, size, 0f, EnemyMask))
+        {
+            var target = c.GetComponentInParent<IHittable>();
+            if (target == null || target is Breakable) continue;
+            var comp = (Component)target;
+            var enemy = target as EnemyDummy;
+            if (enemy && !enemy.Alive) continue;
+
+            // 끼임 판정은 재타격 대기와 상관없이 매 프레임
+            float wallDist = enemy ? enemy.WallDistance(dirX, groundMask, carryRange) : float.PositiveInfinity;
+            if (wallDist <= crushGap)
+            {
+                enemy.Crush(dirX);
+                continue;
+            }
+
+            bool cooling = plowHitTime.TryGetValue(comp, out float last) && Time.time - last < plowRehitDelay;
+            bool nearWall = wallDist <= carryRange;
+            if (nearWall) enemy.Carry(new Vector2(dirX * Mathf.Max(carrySpeed, walkSpeed) * 1.05f, 0f));
+            if (cooling) continue;
+            plowHitTime[comp] = Time.time;
+
+            if (nearWall)
+            {
+                // 날리지 않고 피격 표시만 (곧 벽에 끼어 압사된다, 속도는 Carry가 유지)
+                target.TakeHit(new HitInfo { damage = 0, knockback = new Vector2(dirX * Mathf.Max(carrySpeed, walkSpeed) * 1.05f, 0f), type = type, point = center, power = strength });
+                hitAny = true;
+                continue;
+            }
+
+            target.TakeHit(new HitInfo
+            {
+                damage = damage,
+                knockback = new Vector2(dirX * chargeKnockback * (0.6f + strength), 5f + 5f * strength),
+                type = type,
+                point = center,
+                power = strength,
+            });
+            hitAny = true;
+        }
+        if (hitAny)
+        {
+            CameraRig.HitStop(0.05f);
+            CameraRig.Shake(0.15f + 0.15f * strength, 0.15f);
+        }
+    }
+
+    /// <summary>
+    /// 뚫고 지나가기가 끝나는 순간 몸과 겹쳐 있는 적 처리.
+    /// 벽 앞에 있으면 압사, 아니면 물리 엔진이 벽 너머로 밀어내지 않도록 앞쪽으로 튕겨 낸다.
+    /// </summary>
+    void CrushOverlapping(int dirX)
+    {
+        Bounds b = col.bounds;
+        foreach (var c in Physics2D.OverlapBoxAll(b.center, b.size, 0f, EnemyMask))
+        {
+            if (!c.TryGetComponent(out EnemyDummy enemy) || !enemy.Alive) continue;
+            if (enemy.WallDistance(dirX, groundMask, carryRange) <= carryRange)
+                enemy.Crush(dirX);
+            else
+                enemy.Carry(new Vector2(dirX * 6f, 4f));
+        }
     }
 
     // ───────────────────────── Charge ─────────────────────────
@@ -294,7 +477,7 @@ public class PlayerController : MonoBehaviour
         chargeDir = (int)Mathf.Sign(moveInput);
         SetFacing(chargeDir);
         hitSet.Clear();
-        chargeHitTime.Clear();
+        plowHitTime.Clear();
     }
 
     void ChargeUpdate(float dt)
@@ -304,7 +487,7 @@ public class PlayerController : MonoBehaviour
         {
             // 돌진을 멈춰도 관성은 남는다 (Locomotion이 천천히 감속)
             state = PlayerState.Move;
-            TryJump();
+            TryJump(false);
             return;
         }
 
@@ -314,51 +497,38 @@ public class PlayerController : MonoBehaviour
 
         Bounds b = col.bounds;
         Vector2 center = new(b.center.x + chargeDir * (b.extents.x + chargeBoxSize.x * 0.5f), b.center.y + 0.1f);
-        foreach (var c in Physics2D.OverlapBoxAll(center, chargeBoxSize, 0f, hittableMask))
-        {
-            var target = c.GetComponentInParent<IHittable>();
-            if (target == null) continue;
-            var comp = (Component)target;
-            if (hitSet.Contains(comp)) continue;
 
-            if (target is Breakable br)
+        // 부서지는 지형
+        foreach (var c in Physics2D.OverlapBoxAll(center, chargeBoxSize, 0f, groundMask))
+        {
+            if (!c.TryGetComponent(out Breakable br) || !br.Accepts(HitType.Charge) || hitSet.Contains(br)) continue;
+            if (level >= chargeBreakLevel)
             {
-                if (!br.Accepts(HitType.Charge)) continue;
-                if (level >= chargeBreakLevel)
-                {
-                    hitSet.Add(comp);
-                    br.TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = center });
-                    speed *= 0.85f;
-                }
-                else
-                {
-                    // 속도가 부족하면 튕겨 나온다
-                    rb.linearVelocity = new Vector2(-chargeDir * 3f, 3f);
-                    CameraRig.Shake(0.12f, 0.12f);
-                    state = PlayerState.Idle;
-                    return;
-                }
+                hitSet.Add(br);
+                br.TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = center, power = level });
+                speed *= 0.85f;
             }
-            else if (level >= chargeHitLevel)
+            else
             {
-                if (chargeHitTime.TryGetValue(comp, out float last) && Time.time - last < chargeRehitDelay) continue;
-                chargeHitTime[comp] = Time.time;
-                target.TakeHit(new HitInfo
-                {
-                    damage = level > 0.8f ? 3 : 2,
-                    knockback = new Vector2(chargeDir * chargeKnockback * (0.6f + level), 5f + 5f * level),
-                    type = HitType.Charge,
-                    point = center,
-                });
-                speed *= 0.92f;
-                CameraRig.HitStop(0.05f);
-                CameraRig.Shake(0.15f + 0.15f * level, 0.15f);
+                // 속도가 부족하면 튕겨 나온다
+                rb.linearVelocity = new Vector2(-chargeDir * 3f, 3f);
+                CameraRig.Shake(0.12f, 0.12f);
+                state = PlayerState.Idle;
+                return;
             }
+        }
+
+        // 적
+        if (level >= chargeHitLevel)
+        {
+            int before = plowHitTime.Count;
+            PlowEnemies(center, chargeBoxSize, new Vector2(chargeDir, 0f), level, HitType.Charge, level > 0.8f ? 3 : 2, speed);
+            if (plowHitTime.Count > before) speed *= 0.92f;
         }
 
         rb.linearVelocity = new Vector2(chargeDir * speed, rb.linearVelocity.y);
 
-        if (TryJump()) { state = PlayerState.Move; return; }
+        if (TryJump(false)) { state = PlayerState.Move; return; }
         if (Time.time - attackPressedTime <= inputBufferTime) StartAttack(0);
     }
 
@@ -386,7 +556,9 @@ public class PlayerController : MonoBehaviour
 
         if (grounded)
         {
-            float vx = Mathf.MoveTowards(rb.linearVelocity.x, 0f, groundDecel * 0.5f * dt);
+            // 방향은 고정, 이동 입력이 있으면 느리게나마 전진
+            float target = moveInput * attackMoveSpeed;
+            float vx = Mathf.MoveTowards(rb.linearVelocity.x, target, groundDecel * 0.5f * dt);
             rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
         }
 
@@ -460,8 +632,9 @@ public class PlayerController : MonoBehaviour
         if (stateTimer >= slamRecovery) state = PlayerState.Idle;
     }
 
-    void Shockwave(float radius, bool slam)
+    void Shockwave(float radius, HitType type, float dropHeight)
     {
+        bool slam = type == HitType.Slam;
         Vector2 c = new(transform.position.x, col.bounds.min.y);
         hitSet.Clear();
         foreach (var h in Physics2D.OverlapCircleAll(c, radius, hittableMask))
@@ -474,12 +647,13 @@ public class PlayerController : MonoBehaviour
             {
                 damage = slam ? 2 : 1,
                 knockback = new Vector2(side * shockwaveKnockback * 0.6f, shockwaveKnockback),
-                type = HitType.Shockwave,
+                type = type,
                 point = c,
+                power = dropHeight,
             });
         }
         Effects.Ring(c, radius, new Color(0.9f, 0.85f, 0.7f, 0.6f));
-        CameraRig.Shake(slam ? 0.35f : 0.2f, 0.25f);
+        CameraRig.Shake(slam ? 0.25f + 0.04f * dropHeight : 0.2f, 0.25f);
         CameraRig.HitStop(slam ? 0.08f : 0.04f);
     }
 
@@ -515,6 +689,7 @@ public class PlayerController : MonoBehaviour
         stateTimer = 0f;
         pullTarget = axe.PullTarget;
         rb.gravityScale = 0f;
+        plowHitTime.Clear();
         CameraRig.Shake(0.08f, 0.1f);
     }
 
@@ -527,8 +702,14 @@ public class PlayerController : MonoBehaviour
             EndPull();
             return;
         }
-        rb.linearVelocity = to.normalized * pullSpeed;
+        Vector2 dir = to.normalized;
+        rb.linearVelocity = dir * pullSpeed;
         if (Mathf.Abs(to.x) > 0.05f) SetFacing((int)Mathf.Sign(to.x));
+
+        // 날아가는 경로의 적을 밀치며 데미지, 벽에 끼면 압사
+        Bounds b = col.bounds;
+        Vector2 center = (Vector2)b.center + dir * (b.extents.x + chargeBoxSize.x * 0.5f);
+        PlowEnemies(center, chargeBoxSize, dir, 0.8f, HitType.Pull, pullDamage, pullSpeed);
     }
 
     void EndPull()
@@ -536,6 +717,7 @@ public class PlayerController : MonoBehaviour
         rb.gravityScale = defaultGravity;
         rb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.15f, 2.5f);
         maxFallSpeed = 0f;
+        apexY = transform.position.y;
         state = PlayerState.Idle;
     }
 
@@ -546,6 +728,7 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = Vector2.zero;
         rb.gravityScale = defaultGravity;
         maxFallSpeed = 0f;
+        apexY = respawnPoint.y;
         state = PlayerState.Idle;
         if (axe.State != AxeState.Held) axe.Recall();
     }

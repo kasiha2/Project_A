@@ -21,16 +21,28 @@ public class DebugHud : MonoBehaviour
 
         string text =
             "ANATHEMA - Prototype\n" +
-            "A/D  이동      Space  점프\n" +
+            "A/D  이동\n" +
+            "Space  점프 / 공중에서 한 번 더 (더블 점프)\n" +
+            "서서 Space 누르고 있다 떼기  슈퍼 점프\n" +
             "Shift(누른 채 이동)  관성 돌진\n" +
-            "공중에서 S  내려찍기\n" +
+            "공중에서 S  내려찍기 (3칸 이상 높이면 약한 바닥 파괴)\n" +
             "J / 좌클릭  공격 (도끼 없으면 방패)\n" +
-            "K / 우클릭  도끼 던지기 / 회수  (W 누르면 위로)\n" +
-            "E  박힌 도끼로 끌어당기기\n" +
+            "K / 우클릭  누르는 동안 도끼 비행, 떼면 회수 (W: 위로)\n" +
+            "   박힌 도끼는 K를 다시 눌러 회수\n" +
+            "E  박힌 도끼로 몸 날리기 (경로의 적 밀치기, 벽에 끼우면 압사)\n" +
             "R  재시작    F1  도움말 끄기\n\n" +
             $"State: {player.State}   Attack: {player.CurrentAttackName}\n" +
-            $"Charge: {player.ChargeLevel:P0}   Axe: {player.axe.State}";
+            $"Charge: {player.ChargeLevel:P0}   Super Jump: {player.SuperJumpLevel:P0}   Axe: {player.axe.State}";
 
-        GUI.Box(new Rect(10, 10, 430, 230), text, style);
+        // 창이 작으면 상자 전체를 축소해 화면 안에 들어오게 한다 (가로는 화면의 절반, 세로는 화면 높이까지)
+        var content = new GUIContent(text);
+        Vector2 size = style.CalcSize(content);
+        float scale = Mathf.Min(1f, (Screen.width * 0.5f) / size.x, (Screen.height - 20f) / size.y);
+        scale = Mathf.Max(0.4f, scale);
+
+        Matrix4x4 old = GUI.matrix;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+        GUI.Box(new Rect(10f / scale, 10f / scale, size.x, size.y), content, style);
+        GUI.matrix = old;
     }
 }

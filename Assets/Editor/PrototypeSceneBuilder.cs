@@ -56,18 +56,20 @@ public static class PrototypeSceneBuilder
         // ── Level ──
         var level = new GameObject("Level").transform;
         // 구역 1: 평지 + 바리케이드 (돌진으로 파괴)
-        Block(level, "Ground_Start", new Vector2(5f, -1f), new Vector2(34f, 2f), GroundColor);
+        Block(level, "Ground_Start", new Vector2(4f, -1f), new Vector2(32f, 2f), GroundColor);
         Block(level, "Wall_Left", new Vector2(-12.5f, 4f), new Vector2(1f, 10f), WallColor);
         var barricade = Block(level, "Barricade (Charge)", new Vector2(15f, 1.5f), new Vector2(0.8f, 3f), BarricadeColor);
         barricade.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
 
-        // 구역 2: 구덩이 (x 22~30) → 건너편 벽에 도끼를 박고 끌어당겨 올라간다
+        // 구역 2: 구덩이 (x 20~30, 돌진 점프 + 더블 점프로도 못 건넘) → 건너편 벽에 도끼를 박고 몸을 날린다
         Block(level, "Cliff", new Vector2(33.5f, -4.1f), new Vector2(7f, 11.8f), GroundColor);
 
-        // 구역 3: 약한 바닥 (내려찍기로 파괴) → 아래 방
-        var weak = Block(level, "WeakFloor (Shockwave)", new Vector2(39f, 1.55f), new Vector2(4f, 0.5f), WeakFloorColor);
+        // 구역 3: 약한 바닥 (3칸 이상 높이에서 내려찍기로만 파괴 → 슈퍼 점프 + 내려찍기) → 아래 방
+        // 아래 방: 끝 벽에 도끼를 박고 몸을 날리면 경로의 적을 벽에 몰아 압사시킬 수 있다
+        var weak = Block(level, "WeakFloor (Slam 3+)", new Vector2(39f, 1.55f), new Vector2(4f, 0.5f), WeakFloorColor);
         var weakBreak = weak.AddComponent<Breakable>();
-        weakBreak.breakBy = BreakFlags.Shockwave;
+        weakBreak.breakBy = BreakFlags.Slam;
+        weakBreak.minSlamHeight = 3f;
         weakBreak.debrisColor = WeakFloorColor;
         Block(level, "Room_Floor", new Vector2(45f, -6.5f), new Vector2(16f, 7f), GroundColor);
         Block(level, "Room_Ceiling", new Vector2(47f, 0.9f), new Vector2(12f, 1.8f), GroundColor);
@@ -76,7 +78,7 @@ public static class PrototypeSceneBuilder
         // ── Checkpoints ──
         var cps = new GameObject("Checkpoints").transform;
         Checkpoint(cps, new Vector2(0f, 0f));
-        Checkpoint(cps, new Vector2(19f, 0f));
+        Checkpoint(cps, new Vector2(17.5f, 0f));
         Checkpoint(cps, new Vector2(33f, 1.8f));
         Checkpoint(cps, new Vector2(44f, -3f));
 
@@ -90,6 +92,7 @@ public static class PrototypeSceneBuilder
         var enemies = new GameObject("Enemies").transform;
         foreach (var p in new[]
                  {
+                     new Vector2(-11.4f, 0.8f), // 왼쪽 벽 앞: 돌진 압사 테스트
                      new Vector2(5f, 0.8f), new Vector2(8f, 0.8f), new Vector2(12f, 0.8f),
                      new Vector2(34.5f, 2.6f),
                      new Vector2(40f, -2.2f), new Vector2(43f, -2.2f), new Vector2(46f, -2.2f),
@@ -219,6 +222,7 @@ public static class PrototypeSceneBuilder
         rb.mass = 1f;
         rb.freezeRotation = true;
         rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
 
         var box = go.AddComponent<BoxCollider2D>();
         box.size = new Vector2(0.8f, 1.6f);

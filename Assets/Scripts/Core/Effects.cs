@@ -45,7 +45,7 @@ public static class Effects
         sr.gameObject.AddComponent<FadeOut>().Init(0.25f, new Vector3(radius * 2f, 0.12f, 1f));
     }
 
-    public static void Debris(Bounds bounds, Color color, int count)
+    public static void Debris(Bounds bounds, Color color, int count, Vector2 bias = default, float spread = 1f)
     {
         for (int i = 0; i < count; i++)
         {
@@ -54,7 +54,7 @@ public static class Effects
             var sr = Quad(p, new Vector2(s, s), color, 8);
             var rb = sr.gameObject.AddComponent<Rigidbody2D>();
             rb.gravityScale = 3f;
-            rb.linearVelocity = new Vector2(Random.Range(-5f, 5f), Random.Range(3f, 9f));
+            rb.linearVelocity = bias + new Vector2(Random.Range(-5f, 5f), Random.Range(3f, 9f)) * spread;
             rb.angularVelocity = Random.Range(-720f, 720f);
             sr.gameObject.AddComponent<FadeOut>().Init(1.2f);
         }
