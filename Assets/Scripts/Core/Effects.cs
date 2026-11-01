@@ -33,9 +33,11 @@ public static class Effects
     }
 
     /// <summary>공격 판정 범위를 잠깐 보여 준다.</summary>
-    public static void Flash(Vector2 pos, Vector2 size, Color color, float life)
+    public static void Flash(Vector2 pos, Vector2 size, Color color, float life, float angle = 0f)
     {
-        Quad(pos, size, color).gameObject.AddComponent<FadeOut>().Init(life);
+        var sr = Quad(pos, size, color);
+        sr.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        sr.gameObject.AddComponent<FadeOut>().Init(life);
     }
 
     /// <summary>바닥을 따라 퍼지는 충격파.</summary>

@@ -146,13 +146,40 @@ public class PlayerController : MonoBehaviour
     public string CurrentAttackName => state == PlayerState.Attack && curAttack != null ? curAttack.name : "-";
 
     /// <summary>자동 테스트/연출용 입력. 설정되어 있으면 키보드 대신 사용한다.
-    /// jumpHeld/throwHeld는 누르고 있는 상태, 나머지 버튼은 한 번 읽히면 자동으로 꺼진다.</summary>
+    /// jumpHeld/throwHeld/aimHeld는 누르고 있는 상태, 나머지 버튼은 한 번 읽히면 자동으로 꺼진다.
+    /// aimPoint: 마우스 대신 쓸 조준 지점(월드 좌표). (0,0)이면 바라보는 방향으로 조준한다.</summary>
     public struct ScriptedInput
     {
         public float move;
-        public bool up, charge, jumpHeld, throwHeld, attack, pull, axeDash, slam;
+        public bool up, charge, jumpHeld, throwHeld, aimHeld, attack, pull, axeDash, slam;
+        public Vector2 aimPoint;
     }
     [System.NonSerialized] public ScriptedInput? scripted;
+
+    [Header("Mouse Aim (마우스 조준)")]
+    [Tooltip("켜면: 좌클릭 평타 / Ctrl 조준 모드 + 좌클릭 홀드로 도끼 던지기, 평타와 던지기 모두 마우스 방향.\n" +
+             "끄면: 예전 조작 (J/좌클릭 평타는 바라보는 방향, K/우클릭 던지기, W 누르면 위로 던지기)")]
+    public bool useMouseAim = true;
+    [Tooltip("조준선 길이")]
+    public float aimLineLength = 3f;
+
+    /// <summary>Ctrl을 누르고 있는 조준 모드 (카메라가 마우스 쪽으로 옮겨 간다).</summary>
+    public bool AimMode { get; private set; }
+    /// <summary>마우스(조준 지점)를 향하는 방향. 마우스가 너무 가까우면 바라보는 방향.</summary>
+    public Vector2 AimDir
+    {
+        get
+        {
+            Vector2 d = aimPoint - AimOrigin;
+            return d.sqrMagnitude > 0.09f ? d.normalized : new Vector2(Facing, 0f);
+        }
+    }
+    Vector2 AimOrigin => (Vector2)transform.position + new Vector2(0f, 1.05f);
+    /// <summary>지금 조준하고 있는 지점 (월드 좌표).</summary>
+    public Vector2 AimPoint => aimPoint;
+    Vector2 aimPoint;
+    bool hasAimPoint;
+    Camera cachedCam;
 
     Rigidbody2D rb;
     Collider2D col;
@@ -218,6 +245,9 @@ public class PlayerController : MonoBehaviour
             chargeHeld = s.charge;
             jumpNow = s.jumpHeld;
             throwNow = s.throwHeld;
+            AimMode = useMouseAim && s.aimHeld;
+            hasAimPoint = s.aimPoint != Vector2.zero;
+            aimPoint = hasAimPoint ? s.aimPoint : AimOrigin + new Vector2(Facing, 0f) * 5f;
             attackPressed = s.attack;
             pullPressed = s.pull;
             dashPressed = s.axeDash;
@@ -237,8 +267,25 @@ public class PlayerController : MonoBehaviour
             upHeld = kb.wKey.isPressed || kb.upArrowKey.isPressed;
             chargeHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
             jumpNow = kb.spaceKey.isPressed;
-            throwNow = kb.kKey.isPressed || (mouse != null && mouse.rightButton.isPressed);
-            attackPressed = kb.jKey.wasPressedThisFrame || (mouse != null && mouse.leftButton.wasPressedThisFrame);
+            if (useMouseAim)
+            {
+                // 좌클릭 = 평타, Ctrl = 조준 모드, 조준 모드에서 좌클릭 홀드 = 도끼 던지기(떼면 회수). 우클릭은 비워 둔다.
+                bool ctrl = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
+                bool lmbHeld = mouse != null && mouse.leftButton.isPressed;
+                bool lmbPressed = mouse != null && mouse.leftButton.wasPressedThisFrame;
+                AimMode = ctrl;
+                throwNow = kb.kKey.isPressed || (ctrl && lmbHeld);
+                attackPressed = kb.jKey.wasPressedThisFrame || (!ctrl && lmbPressed);
+                UpdateMouseAimPoint(mouse);
+            }
+            else
+            {
+                // 예전 조작
+                AimMode = false;
+                throwNow = kb.kKey.isPressed || (mouse != null && mouse.rightButton.isPressed);
+                attackPressed = kb.jKey.wasPressedThisFrame || (mouse != null && mouse.leftButton.wasPressedThisFrame);
+                hasAimPoint = false;
+            }
             pullPressed = kb.eKey.wasPressedThisFrame || kb.lKey.wasPressedThisFrame;
             dashPressed = kb.qKey.wasPressedThisFrame;
             slamPressed = kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame;
@@ -254,7 +301,54 @@ public class PlayerController : MonoBehaviour
         if (dashPressed) axeDashLatch = true;
         if (slamPressed) slamLatch = true;
 
+        // 조준 모드에서는 마우스 쪽을 바라본다 (이동/점프 중에도)
+        if (AimMode && (state == PlayerState.Idle || state == PlayerState.Move))
+        {
+            float ax = aimPoint.x - transform.position.x;
+            if (Mathf.Abs(ax) > 0.1f) SetFacing(ax > 0f ? 1 : -1);
+        }
+
         UpdateVisual();
+    }
+
+    void UpdateMouseAimPoint(Mouse mouse)
+    {
+        if (mouse == null) { hasAimPoint = false; return; }
+        if (!cachedCam) cachedCam = Camera.main;
+        if (!cachedCam) { hasAimPoint = false; return; }
+        Vector3 sp = mouse.position.ReadValue();
+        sp.z = -cachedCam.transform.position.z;
+        aimPoint = cachedCam.ScreenToWorldPoint(sp);
+        hasAimPoint = true;
+    }
+
+    /// <summary>평타/던지기 방향: 마우스 조준을 쓰면 마우스 쪽, 아니면 바라보는 방향.</summary>
+    Vector2 ActionDir => useMouseAim && hasAimPoint ? AimDir : new Vector2(Facing, 0f);
+
+    // ── 조준선: 조준 모드에서 도끼를 들고 있을 때 손에서 마우스 쪽으로 점선 ──
+    readonly List<SpriteRenderer> aimDots = new();
+
+    void LateUpdate()
+    {
+        bool show = AimMode && axe && axe.State == AxeState.Held && state != PlayerState.WallStick && state != PlayerState.WallExit;
+        const int dotCount = 7;
+        while (aimDots.Count < dotCount)
+        {
+            var sr = Effects.Quad(Vector2.zero, new Vector2(0.12f, 0.12f), new Color(1f, 0.9f, 0.6f, 0.7f), 12);
+            sr.name = "AimDot";
+            sr.transform.SetParent(transform, true);
+            aimDots.Add(sr);
+        }
+        Vector2 from = hand ? (Vector2)hand.position : AimOrigin;
+        Vector2 dir = ActionDir;
+        for (int i = 0; i < aimDots.Count; i++)
+        {
+            aimDots[i].enabled = show;
+            if (!show) continue;
+            float t = (i + 1f) / dotCount;
+            aimDots[i].transform.position = from + dir * (aimLineLength * t);
+            aimDots[i].transform.localScale = new Vector3(0.12f, 0.12f, 1f) * (1.2f - 0.5f * t);
+        }
     }
 
     void UpdateVisual()
@@ -361,7 +455,7 @@ public class PlayerController : MonoBehaviour
         if (momentumTimer > 0f && grounded && Mathf.Abs(rb.linearVelocity.x) > Mathf.Abs(target)) accel = momentumDecelNow;
         float vx = Mathf.MoveTowards(rb.linearVelocity.x, target, accel * dt);
         rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
-        if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
+        if (moveInput != 0f && !AimMode) SetFacing((int)Mathf.Sign(moveInput)); // 조준 모드에서는 마우스 쪽을 본다
         state = Mathf.Abs(vx) > 0.1f ? PlayerState.Move : PlayerState.Idle;
         TryJump(true);
     }
@@ -825,13 +919,24 @@ public class PlayerController : MonoBehaviour
         stateTimer = 0f;
         actionDone = false;
         attackPressedTime = -10f;
-        if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
+        if (useMouseAim && hasAimPoint)
+        {
+            // 마우스 쪽을 바라보고, 공격 방향(각도)은 시작할 때 고정한다
+            attackAim = AimDir;
+            if (Mathf.Abs(attackAim.x) > 0.05f) SetFacing(attackAim.x > 0f ? 1 : -1);
+        }
+        else
+        {
+            if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
+            attackAim = new Vector2(Facing, 0f);
+        }
         // 앞으로 걷고 있었으면 그 속도를 기억한다: 멈추지 않고 살짝 줄였다가 공격이 나갈 때 관성으로 다시 붙는다
         bool movingForward = moveInput * Facing > 0f;
         attackEntrySpeed = movingForward ? Mathf.Clamp(rb.linearVelocity.x * Facing, 0f, walkSpeed) : 0f;
     }
 
     float attackEntrySpeed;
+    Vector2 attackAim = Vector2.right; // 이번 공격이 나가는 방향 (마우스 조준이면 마우스 쪽)
 
     void AttackUpdate(float dt)
     {
@@ -876,20 +981,26 @@ public class PlayerController : MonoBehaviour
 
     void DoMeleeHit(AttackData a)
     {
-        Vector2 center = (Vector2)transform.position + new Vector2(a.boxOffset.x * Facing, a.boxOffset.y);
+        // 공격 범위: 몸(boxOffset.y 높이)에서 공격 방향으로 boxOffset.x만큼, 그 방향 각도로 기울인 상자
+        // (마우스 조준을 끄면 attackAim이 바라보는 방향이라 예전과 같다)
+        Vector2 dir = attackAim;
+        Vector2 center = (Vector2)transform.position + new Vector2(0f, a.boxOffset.y) + dir * a.boxOffset.x;
+        float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        if (dir.x < 0f) angle -= 180f; // 상자는 좌우 대칭이므로 뒤집힌 각도로 맞춘다
         bool isAxe = CurrentCombo == axeCombo;
-        Effects.Flash(center, a.boxSize, isAxe ? new Color(1f, 0.9f, 0.6f, 0.45f) : new Color(0.6f, 0.8f, 1f, 0.45f), 0.08f);
+        Effects.Flash(center, a.boxSize, isAxe ? new Color(1f, 0.9f, 0.6f, 0.45f) : new Color(0.6f, 0.8f, 1f, 0.45f), 0.08f, angle);
 
         bool any = false;
         hitSet.Clear();
-        foreach (var c in Physics2D.OverlapBoxAll(center, a.boxSize, 0f, hittableMask))
+        foreach (var c in Physics2D.OverlapBoxAll(center, a.boxSize, angle, hittableMask))
         {
             var target = c.GetComponentInParent<IHittable>();
             if (target == null || !hitSet.Add((Component)target)) continue;
             target.TakeHit(new HitInfo
             {
                 damage = a.damage,
-                knockback = new Vector2(a.knockback.x * Facing, a.knockback.y),
+                // 공격 방향으로 밀고, 조금 띄운다
+                knockback = dir * a.knockback.x + Vector2.up * a.knockback.y,
                 type = HitType.Melee,
                 point = center,
             });
@@ -954,7 +1065,12 @@ public class PlayerController : MonoBehaviour
         state = PlayerState.Throw;
         stateTimer = 0f;
         actionDone = false;
-        if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
+        if (useMouseAim && hasAimPoint)
+        {
+            Vector2 d = AimDir;
+            if (Mathf.Abs(d.x) > 0.05f) SetFacing(d.x > 0f ? 1 : -1);
+        }
+        else if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
     }
 
     void ThrowUpdate(float dt)
@@ -968,7 +1084,17 @@ public class PlayerController : MonoBehaviour
         if (!actionDone && stateTimer >= throwWindup)
         {
             actionDone = true;
-            Vector2 dir = upHeld ? new Vector2(Facing, 1f) : new Vector2(Facing, 0f);
+            Vector2 dir;
+            if (useMouseAim && hasAimPoint)
+            {
+                // 손에서 마우스 쪽으로 (마우스가 손에 너무 가까우면 몸 기준 조준 방향)
+                Vector2 fromHand = aimPoint - (Vector2)hand.position;
+                dir = fromHand.sqrMagnitude > 0.25f ? fromHand.normalized : AimDir;
+            }
+            else
+            {
+                dir = upHeld ? new Vector2(Facing, 1f) : new Vector2(Facing, 0f); // 예전 조작
+            }
             axe.Throw(hand.position, dir);
         }
         if (stateTimer >= throwWindup + throwRecovery) state = PlayerState.Idle;

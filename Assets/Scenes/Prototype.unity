@@ -3233,6 +3233,8 @@ MonoBehaviour:
   momentumDecel: 10
   killY: -12
   respawnPoint: {x: 0, y: 0, z: 0}
+  useMouseAim: 1
+  aimLineLength: 3
   plowDamage: 2
   plowLaunchAngle: 30
   plowLaunchSpeedScale: 1.3
@@ -8075,6 +8077,8 @@ MonoBehaviour:
   offset: {x: 0, y: 2}
   lookAhead: 2.5
   smoothTime: 0.18
+  aimEdgeMargin: 0.3
+  aimSmoothTime: 0.25
 --- !u!20 &2081604866
 Camera:
   m_ObjectHideFlags: 0
