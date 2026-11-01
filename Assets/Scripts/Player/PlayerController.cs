@@ -62,6 +62,11 @@ public class PlayerController : MonoBehaviour
     public float plowContactMargin = 0.1f;
     [Tooltip("이 속도 이상으로 부서지지 않는 벽에 부딪히면 몸이 벽에 박힌다")]
     public float chargeEmbedMinSpeed = 7f;
+    [Tooltip("관성 돌진으로 벽을 부술 때 남는 속도 비율")]
+    [Range(0, 1)] public float chargeBreakSpeedRatio = 0.6f;
+    [Tooltip("벽을 부순 직후 돌진 키를 뗐을 때: 이 감속으로 관성에 밀려 나간다 (보통 정지 감속 28보다 약하다)")]
+    public float chargeBreakSlideDecel = 16f;
+    public float chargeBreakSlideTime = 0.6f;
     public float chargeKnockback = 14f;
     public float plowRehitDelay = 0.25f;
     [Tooltip("밀고 있는 적이 1명 늘 때마다 가속이 줄어드는 정도 (2명부터 적용)")]
@@ -173,6 +178,7 @@ public class PlayerController : MonoBehaviour
     int chargeDir;
     readonly HashSet<Component> hitSet = new();
     float momentumTimer;
+    float momentumDecelNow; // 관성 구간 동안 쓰는 감속 (도끼 돌진 벽 파괴 / 관성 돌진 벽 파괴가 각자 정한다)
     int pushingCount; // 관성 돌진 중 밀고 있는 적 수 (가속 저항)
     int impactDirX;
     Vector2 stickFlushPos, stickNormal, exitFrom;
@@ -348,7 +354,8 @@ public class PlayerController : MonoBehaviour
     {
         float target = moveInput * walkSpeed;
         float accel = grounded ? (Mathf.Abs(target) > 0.01f ? groundAccel : groundDecel) : airAccel;
-        if (momentumTimer > 0f) accel = momentumDecel; // 벽을 부순 직후: 멈출 수 없는 관성
+        // 벽을 부순 직후: 관성으로 밀려 나간다 (지금 속도가 걷기 속도보다 빠를 때만)
+        if (momentumTimer > 0f && Mathf.Abs(rb.linearVelocity.x) > walkSpeed) accel = momentumDecelNow;
         float vx = Mathf.MoveTowards(rb.linearVelocity.x, target, accel * dt);
         rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
         if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
@@ -756,13 +763,32 @@ public class PlayerController : MonoBehaviour
         Vector2 frontSize = new(plowContactMargin * 2f, chargeBoxSize.y);
         Vector2 center = new(b.center.x + chargeDir * (b.extents.x + plowContactMargin), b.center.y + 0.1f);
 
-        // 부서지는 벽: 관성 돌진으로 부딪히면 속도와 상관없이 부순다
-        foreach (var c in Physics2D.OverlapBoxAll(center, frontSize, 0f, groundMask))
+        // 부서지는 벽: 관성 돌진으로 부딪히면 속도와 상관없이 부순다.
+        // 물리 충돌로 먼저 멈추지 않도록, 이번 스텝에 닿을 벽을 미리 감지해서 부딪히기 직전에 부순다.
+        float reach = Mathf.Max(prevSpeed, speed) * dt * 1.5f + plowContactMargin;
+        bool broke = false;
+        for (int guard = 0; guard < 4; guard++)
+        {
+            float d = PlayerWallDistance(chargeDir, reach, out Collider2D ahead);
+            if (!ahead || d > reach || !ahead.TryGetComponent(out Breakable br) || !br.Accepts(HitType.Charge) || hitSet.Contains(br)) break;
+            hitSet.Add(br);
+            br.TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = center, power = level });
+            broke = true;
+        }
+        foreach (var c in Physics2D.OverlapBoxAll(center, frontSize, 0f, groundMask)) // 이미 닿아 있는 경우
         {
             if (!c.TryGetComponent(out Breakable br) || !br.Accepts(HitType.Charge) || hitSet.Contains(br)) continue;
             hitSet.Add(br);
             br.TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = center, power = level });
-            speed *= 0.85f;
+            broke = true;
+        }
+        if (broke)
+        {
+            // 벽을 부수며 속도가 60%로 떨어진다. 계속 누르고 있으면 다시 가속,
+            // 손을 떼면 그 속도에서 빠르게 줄며 관성으로 밀려 나간다.
+            speed = Mathf.Max(prevSpeed, speed) * chargeBreakSpeedRatio;
+            momentumTimer = chargeBreakSlideTime;
+            momentumDecelNow = chargeBreakSlideDecel;
         }
 
         // 부서지지 않는 벽: 충분히 빠르면 몸이 벽에 박힌다
@@ -1079,6 +1105,7 @@ public class PlayerController : MonoBehaviour
             rb.gravityScale = defaultGravity;
             rb.linearVelocity = new Vector2(dashDir.x * axeDashSpeed * breakThroughSpeedRatio, Mathf.Min(0f, dashDir.y * axeDashSpeed));
             momentumTimer = breakThroughSlideTime;
+            momentumDecelNow = momentumDecel;
             state = PlayerState.Move;
         }
         else
