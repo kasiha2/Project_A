@@ -101,6 +101,57 @@ public static class PrototypeSceneBuilder
                  })
             CreateEnemy(enemies, p);
 
+        // ── 튜토리얼 필드 (기본 코스와 멀리 떨어진 곳, 숫자 키로 순간이동) ──
+        var fields = new GameObject("TutorialFields").transform;
+        var spawns = new Transform[4];
+        spawns[0] = Spawn(fields, "Spawn_0 (기본 코스)", new Vector2(0f, 0f));
+
+        // 1번: 긴 평지. 왼쪽 부서지지 않는 벽, 오른쪽 부서지는 벽과 그 너머 절벽
+        var f1 = new GameObject("Field1 (벽 / 부서지는 벽 / 절벽)").transform;
+        f1.SetParent(fields);
+        Block(f1, "F1_Ground", new Vector2(118f, -1f), new Vector2(36f, 2f), GroundColor);         // x 100~136, 136 너머는 절벽
+        Block(f1, "F1_Wall_Left", new Vector2(99.5f, 4f), new Vector2(1f, 10f), WallColor);
+        var f1Break = Block(f1, "F1_BreakableWall", new Vector2(130f, 2.5f), new Vector2(0.8f, 5f), BarricadeColor);
+        f1Break.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
+        spawns[1] = Spawn(fields, "Spawn_1", new Vector2(115f, 0f));
+
+        // 2번: 기본 코스와 같은 구조의 약한 바닥(3칸 이상 내려찍기) + 아래 방
+        var f2 = new GameObject("Field2 (약한 바닥 + 아래 방)").transform;
+        f2.SetParent(fields);
+        Block(f2, "F2_Wall_Left", new Vector2(195.5f, 3f), new Vector2(1f, 12f), WallColor);
+        Block(f2, "F2_Ground_Left", new Vector2(202f, -5f), new Vector2(12f, 10f), GroundColor);   // x 196~208, 위 0
+        var f2Weak = Block(f2, "F2_WeakFloor (Slam 3+)", new Vector2(210f, -0.25f), new Vector2(4f, 0.5f), WeakFloorColor);
+        var f2WeakBreak = f2Weak.AddComponent<Breakable>();
+        f2WeakBreak.breakBy = BreakFlags.Slam;
+        f2WeakBreak.minSlamHeight = 3f;
+        f2WeakBreak.debrisColor = WeakFloorColor;
+        Block(f2, "F2_Room_Floor", new Vector2(216f, -8.3f), new Vector2(16f, 7f), GroundColor);   // 방 바닥 위 -4.8
+        Block(f2, "F2_Room_Ceiling", new Vector2(218f, -0.9f), new Vector2(12f, 1.8f), GroundColor);
+        Block(f2, "F2_Wall_End", new Vector2(224.5f, 0.7f), new Vector2(1f, 11f), WallColor);
+        spawns[2] = Spawn(fields, "Spawn_2", new Vector2(202f, 0f));
+
+        // 3번: 왼쪽에만 부서지지 않는 벽. 플레이어는 평지 중앙, 왼쪽 적 3 / 오른쪽 적 3
+        //  - 왼쪽: 돌진으로 벽에 몰아 압사 실험
+        //  - 오른쪽: 관성 돌진을 쓰다 끊고 25도로 날리기 실험
+        var f3 = new GameObject("Field3 (적 실험)").transform;
+        f3.SetParent(fields);
+        Block(f3, "F3_Ground", new Vector2(330f, -1f), new Vector2(60f, 2f), GroundColor);         // x 300~360
+        Block(f3, "F3_Wall_Left", new Vector2(299.5f, 4f), new Vector2(1f, 10f), WallColor);
+        spawns[3] = Spawn(fields, "Spawn_3", new Vector2(320f, 0f));
+
+        var fieldEnemies = new GameObject("FieldEnemies").transform;
+        foreach (var p in new[]
+                 {
+                     new Vector2(213f, -4.0f), new Vector2(216f, -4.0f), new Vector2(219f, -4.0f), // 2번 아래 방
+                     new Vector2(306f, 0.8f), new Vector2(309f, 0.8f), new Vector2(312f, 0.8f),    // 3번 왼쪽
+                     new Vector2(328f, 0.8f), new Vector2(331f, 0.8f), new Vector2(334f, 0.8f),    // 3번 오른쪽
+                 })
+            CreateEnemy(fieldEnemies, p);
+
+        var teleporter = new GameObject("FieldTeleporter").AddComponent<FieldTeleporter>();
+        teleporter.player = player;
+        teleporter.spawns = spawns;
+
         // ── HUD ──
         var hud = new GameObject("DebugHud").AddComponent<DebugHud>();
         hud.player = player;
@@ -123,6 +174,14 @@ public static class PrototypeSceneBuilder
         sr.color = color;
         go.AddComponent<BoxCollider2D>();
         return go;
+    }
+
+    static Transform Spawn(Transform parent, string name, Vector2 feet)
+    {
+        var t = new GameObject(name).transform;
+        t.SetParent(parent);
+        t.position = feet;
+        return t;
     }
 
     static void Checkpoint(Transform parent, Vector2 feet)

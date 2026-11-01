@@ -50,6 +50,18 @@ public class CameraRig : MonoBehaviour
         transform.position = basePos + shake;
     }
 
+    /// <summary>순간이동 직후: 따라가지 않고 바로 목표 위치로.</summary>
+    public static void Snap()
+    {
+        var r = Instance;
+        if (!r || !r.target) return;
+        Vector3 goal = r.target.transform.position + (Vector3)r.offset + Vector3.right * (r.target.Facing * r.lookAhead);
+        goal.z = r.transform.position.z;
+        r.basePos = goal;
+        r.velocity = Vector3.zero;
+        r.transform.position = goal;
+    }
+
     public static void Shake(float amplitude, float duration)
     {
         var r = Instance;

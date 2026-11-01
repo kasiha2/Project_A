@@ -32,7 +32,8 @@ public class DebugHud : MonoBehaviour
             "   박힌 도끼는 K를 다시 눌러 회수\n" +
             "E  박힌 도끼 위로 날아가 발판에 서기\n" +
             "Q  박힌 도끼로 돌진: 적을 모아 벽에 압사, 도끼 자동 회수\n" +
-            "R  재시작    F1  도움말 끄기\n\n" +
+            "1 / 2 / 3  튜토리얼 필드 이동,  0  기본 코스\n" +
+            "R  재시작(현재 필드)    F1  도움말 끄기\n\n" +
             $"State: {player.State}   Attack: {player.CurrentAttackName}\n" +
             $"Charge: {player.ChargeLevel:P0}   Super Jump: {player.SuperJumpLevel:P0}   Axe: {player.axe.State}";
 

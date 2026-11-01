@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 
 /// <summary>
@@ -40,6 +40,7 @@ public class EnemyDummy : MonoBehaviour, IHittable
         hp -= hit.damage;
         rb.linearVelocity = hit.knockback;
         stunTimer = stunTime;
+        EndFlight();
         flashTimer = 0.08f;
         if (hp <= 0 && !dying) StartCoroutine(Die(false, 0));
     }
@@ -55,12 +56,17 @@ public class EnemyDummy : MonoBehaviour, IHittable
     }
 
     /// <summary>밀려가는 방향으로 벽까지의 거리(없으면 무한대).</summary>
-    public float WallDistance(int dirX, LayerMask wallMask, float maxDistance)
+    public float WallDistance(int dirX, LayerMask wallMask, float maxDistance) => WallDistance(dirX, wallMask, maxDistance, out _);
+
+    /// <summary>밀려가는 방향으로 벽까지의 거리와 그 벽의 콜라이더.</summary>
+    public float WallDistance(int dirX, LayerMask wallMask, float maxDistance, out Collider2D wall)
     {
+        wall = null;
         if (!col.enabled) return float.PositiveInfinity;
         Bounds b = col.bounds;
         Vector2 size = new(b.size.x * 0.5f, b.size.y * 0.8f);
         var hit = Physics2D.BoxCast(b.center, size, 0f, new Vector2(dirX, 0f), b.extents.x * 0.5f + maxDistance, wallMask);
+        wall = hit.collider;
         return hit.collider ? Mathf.Max(0f, hit.distance - b.extents.x * 0.5f) : float.PositiveInfinity;
     }
 
@@ -102,6 +108,75 @@ public class EnemyDummy : MonoBehaviour, IHittable
         if (!Alive) return;
         rb.linearVelocity = velocity;
         stunTimer = 0.2f;
+        EndFlight();
+    }
+
+    // ── 돌진이 끝나며 날려진 상태: 벽에 부딪히면 죽고, 땅에 착지하면 산다 ──
+    bool flying;
+    float flyTime;
+    LayerMask flyWallMask;
+    public bool Flying => flying;
+
+    [Tooltip("날아가다 이 속도 이상으로 벽에 부딪히면 죽는다")]
+    public float wallSlamSpeed = 3f;
+
+    readonly System.Collections.Generic.List<Collider2D> flightIgnores = new();
+
+    /// <summary>돌진이 끝나며 날려진다. group: 함께 날려진 적들 (날아가는 동안 서로 부딪히지 않는다).</summary>
+    public void LaunchFlying(Vector2 velocity, LayerMask wallMask, System.Collections.Generic.IEnumerable<EnemyDummy> group = null)
+    {
+        if (!Alive) return;
+        rb.linearVelocity = velocity;
+        flying = true;
+        flyTime = 0f;
+        flyWallMask = wallMask;
+        stunTimer = 10f; // 날아가는 동안은 마찰로 멈추지 않는다
+        if (group != null)
+            foreach (var o in group)
+            {
+                if (!o || o == this || !o.col) continue;
+                Physics2D.IgnoreCollision(col, o.col, true);
+                flightIgnores.Add(o.col);
+            }
+    }
+
+    void EndFlight()
+    {
+        flying = false;
+        foreach (var c in flightIgnores)
+            if (c) Physics2D.IgnoreCollision(col, c, false);
+        flightIgnores.Clear();
+    }
+
+    void OnCollisionEnter2D(Collision2D c) => CheckFlightContact(c);
+    void OnCollisionStay2D(Collision2D c) => CheckFlightContact(c);
+
+    void CheckFlightContact(Collision2D c)
+    {
+        if (!flying || !Alive) return;
+        if ((flyWallMask.value & (1 << c.gameObject.layer)) == 0) return;
+        for (int i = 0; i < c.contactCount; i++)
+        {
+            Vector2 n = c.GetContact(i).normal;
+            if (Mathf.Abs(n.x) > 0.6f && c.relativeVelocity.magnitude >= wallSlamSpeed)
+            {
+                // 벽에 부딪힘: 충격으로 죽는다
+                EndFlight();
+                int dirX = n.x < 0f ? 1 : -1; // 벽이 있는 쪽
+                hp = 0;
+                StopAllCoroutines();
+                StartCoroutine(Die(true, dirX, true));
+                return;
+            }
+            // 날려진 순간 아직 닿아 있는 바닥은 무시: 잠깐 지나고, 내려오는 중일 때만 착지로 본다
+            if (n.y > 0.6f && flyTime > 0.08f && rb.linearVelocity.y <= 0.1f)
+            {
+                // 평지에 착지: 남은 체력으로 산다
+                EndFlight();
+                stunTimer = stunTime;
+                return;
+            }
+        }
     }
 
     /// <summary>주인공 몸 앞에 붙여서 함께 밀고 간다. x만 옮기고 속도를 맞춘다.</summary>
@@ -112,14 +187,18 @@ public class EnemyDummy : MonoBehaviour, IHittable
         Carry(velocity);
     }
 
-    /// <summary>피격 표시만 (데미지만 주고 날려 보내지 않는다).</summary>
-    public void Damage(int amount)
+    /// <summary>피격 표시와 데미지 (날려 보내지 않는다).
+    /// nonLethal이면 체력이 1 아래로 내려가지 않는다 (돌진에 휘말린 데미지).</summary>
+    public void Damage(int amount, bool nonLethal = false)
     {
         if (!Alive) return;
         hp -= amount;
+        if (nonLethal) hp = Mathf.Max(1, hp);
         flashTimer = 0.08f;
         if (hp <= 0 && !dying) StartCoroutine(Die(false, 0));
     }
+
+    public int Hp => hp;
 
     /// <summary>벽과 주인공 사이에 끼어 한 번에 터진다.
     /// solo=false면 히트스톱/화면 흔들림을 생략한다(여러 마리를 동시에 터뜨릴 때 호출한 쪽에서 한 번만 낸다).</summary>
@@ -143,6 +222,11 @@ public class EnemyDummy : MonoBehaviour, IHittable
 
     void FixedUpdate()
     {
+        if (flying)
+        {
+            flyTime += Time.fixedDeltaTime;
+            if (flyTime > 3f) { EndFlight(); stunTimer = 0f; } // 안전장치
+        }
         stunTimer -= Time.fixedDeltaTime;
         if (stunTimer <= 0f && Mathf.Abs(rb.linearVelocity.y) < 0.05f)
         {
@@ -181,6 +265,7 @@ public class EnemyDummy : MonoBehaviour, IHittable
         yield return new WaitForSeconds(respawnDelay);
         transform.position = spawnPos;
         rb.linearVelocity = Vector2.zero;
+        EndFlight();
         hp = maxHp;
         body.enabled = true;
         col.enabled = true;
