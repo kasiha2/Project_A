@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pull, AxeDash, Slam }
+public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pull, AxeDash, WallStick, Slam }
 
 [System.Serializable]
 public class AttackData
@@ -101,6 +101,13 @@ public class PlayerController : MonoBehaviour
     public int axeDashDamage = 2;
     public float wallImpactRadius = 2.2f;
     public float wallImpactKnockback = 10f;
+    [Tooltip("부서지지 않는 벽에 박혀 있는 시간")]
+    public float wallStickTime = 0.2f;
+    [Tooltip("벽을 부순 뒤 남는 속도 비율 (돌진 속도 대비)")]
+    public float breakThroughSpeedRatio = 0.6f;
+    [Tooltip("벽을 부순 뒤 관성으로 미끄러지는 시간 (이동안 감속이 약하다)")]
+    public float breakThroughSlideTime = 0.45f;
+    public float momentumDecel = 10f;
 
     [Header("Respawn")]
     public float killY = -12f;
@@ -148,6 +155,9 @@ public class PlayerController : MonoBehaviour
     int chargeDir;
     readonly HashSet<Component> hitSet = new();
     readonly Dictionary<Component, float> plowHitTime = new();
+    readonly HashSet<EnemyDummy> collected = new();
+    float momentumTimer;
+    int impactDirX;
     AttackData curAttack;
     int comboIndex;
     bool actionDone;
@@ -226,9 +236,17 @@ public class PlayerController : MonoBehaviour
             body.color = state == PlayerState.Charge ? Color.Lerp(baseColor, chargeColor, ChargeLevel) : baseColor;
         if (visual)
         {
+            if (state == PlayerState.WallStick)
+            {
+                // 벽에 처박혀 납작하게 눌린다
+                visual.localScale = new Vector3(Facing * 0.8f, 1.08f, 1f);
+                visual.localPosition = new Vector3(impactDirX * 0.12f, 0f, 0f);
+                return;
+            }
             // 슈퍼 점프를 모으는 동안 웅크린다
             float squash = state == PlayerState.SuperJumpCharge ? 1f - 0.25f * SuperJumpT : 1f;
             visual.localScale = new Vector3(Facing, squash, 1f);
+            visual.localPosition = Vector3.zero;
         }
     }
 
@@ -236,6 +254,7 @@ public class PlayerController : MonoBehaviour
     void FixedUpdate()
     {
         float dt = Time.fixedDeltaTime;
+        momentumTimer -= dt;
         UpdateGrounded();
 
         switch (state)
@@ -251,6 +270,7 @@ public class PlayerController : MonoBehaviour
             case PlayerState.Throw: ThrowUpdate(dt); break;
             case PlayerState.Pull: PullUpdate(dt); break;
             case PlayerState.AxeDash: AxeDashUpdate(dt); break;
+            case PlayerState.WallStick: WallStickUpdate(dt); break;
             case PlayerState.Slam: SlamUpdate(dt); break;
         }
 
@@ -307,6 +327,7 @@ public class PlayerController : MonoBehaviour
     {
         float target = moveInput * walkSpeed;
         float accel = grounded ? (Mathf.Abs(target) > 0.01f ? groundAccel : groundDecel) : airAccel;
+        if (momentumTimer > 0f) accel = momentumDecel; // 벽을 부순 직후: 멈출 수 없는 관성
         float vx = Mathf.MoveTowards(rb.linearVelocity.x, target, accel * dt);
         rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
         if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));
@@ -685,6 +706,7 @@ public class PlayerController : MonoBehaviour
         pullTarget = axe.PullTarget;
         rb.gravityScale = 0f;
         plowHitTime.Clear();
+        collected.Clear();
         CameraRig.Shake(0.08f, 0.1f);
     }
 
@@ -706,8 +728,9 @@ public class PlayerController : MonoBehaviour
     }
 
     /// <summary>
-    /// 도끼 쪽으로 날아가는 동안: 앞의 적을 날려 보내지 않고 몸 앞에 붙여 함께 밀고 간다.
-    /// 적이 몸 뒤로 빠져나가지 않도록 위치를 몸 앞으로 맞추고, 벽에 닿은 적부터 압사시킨다.
+    /// 도끼 쪽으로 날아가는 동안: 앞의 적을 날려 보내지 않고 몸 앞에 붙여 수평으로 함께 밀고 간다.
+    /// 적이 몸 뒤로 빠져나가지 않도록 위치를 몸 앞으로 맞춘다.
+    /// 벽에 닿은 적은 그 자리에 멈춰 모여 있다가, 주인공이 벽에 부딪히는 순간 한꺼번에 압사된다.
     /// </summary>
     void CollectEnemies(Vector2 dir, float speed, int damage)
     {
@@ -717,17 +740,19 @@ public class PlayerController : MonoBehaviour
         // 몸 중심부터 앞쪽까지 덮는 상자: 몸과 겹친 적도 놓치지 않는다
         Vector2 boxCenter = new(b.center.x + dirX * (b.extents.x * 0.5f + 0.4f), b.center.y);
         Vector2 boxSize = new(b.extents.x + 0.8f, b.size.y);
-        Vector2 velocity = dir * speed;
+        // 위로 튀어 오르지 않도록 수평 속도만 준다
+        Vector2 velocity = new(dirX * Mathf.Max(speed * Mathf.Abs(dir.x), walkSpeed) * 1.05f, 0f);
         bool hitAny = false;
 
         foreach (var c in Physics2D.OverlapBoxAll(boxCenter, boxSize, 0f, EnemyMask))
         {
             if (!c.TryGetComponent(out EnemyDummy enemy) || !enemy.Alive) continue;
+            collected.Add(enemy);
 
             float wallDist = enemy.WallDistance(dirX, groundMask, carryRange);
             if (wallDist <= crushGap)
             {
-                enemy.Crush(dirX);
+                enemy.Carry(Vector2.zero); // 벽에 붙어 대기
                 continue;
             }
 
@@ -736,7 +761,7 @@ public class PlayerController : MonoBehaviour
             float ex = enemy.transform.position.x;
             float behind = (wantX - ex) * dirX;
             float targetX = behind > 0f ? ex + dirX * Mathf.Min(behind, wallDist) : ex;
-            enemy.PushAhead(targetX, velocity * 1.05f);
+            enemy.PushAhead(targetX, velocity);
 
             if (plowHitTime.TryGetValue(enemy, out float last) && Time.time - last < plowRehitDelay) continue;
             plowHitTime[enemy] = Time.time;
@@ -765,7 +790,37 @@ public class PlayerController : MonoBehaviour
         dashTarget = centerTarget - centerOffset;
         rb.gravityScale = 0f;
         plowHitTime.Clear();
+        collected.Clear();
         CameraRig.Shake(0.1f, 0.1f);
+    }
+
+    /// <summary>
+    /// 모아 온 적을 한꺼번에 압사시킨다. 연출(히트스톱/흔들림)은 한 번만.
+    /// requireWall이면 벽 가까이 있는 적만 압사, 나머지는 앞으로 풀어 준다.
+    /// </summary>
+    int CrushCollected(int dirX, bool requireWall)
+    {
+        int count = 0;
+        foreach (var e in collected)
+        {
+            if (!e || !e.Alive) continue;
+            if (!requireWall || e.WallDistance(dirX, groundMask, carryRange) <= carryRange)
+            {
+                e.Crush(dirX, false);
+                count++;
+            }
+            else
+            {
+                e.Carry(new Vector2(dirX * 4f, 0f));
+            }
+        }
+        collected.Clear();
+        if (count > 0)
+        {
+            CameraRig.HitStop(0.12f + 0.02f * Mathf.Min(count, 4));
+            CameraRig.Shake(0.5f + 0.05f * Mathf.Min(count, 4), 0.35f);
+        }
+        return count;
     }
 
     void AxeDashUpdate(float dt)
@@ -785,18 +840,24 @@ public class PlayerController : MonoBehaviour
         CollectEnemies(dir, axeDashSpeed, axeDashDamage);
     }
 
-    /// <summary>벽을 꽝 들이받는다: 끼인 적 압사, 주변 적 튕겨 냄, 도끼 자동 회수.</summary>
+    /// <summary>
+    /// 벽을 꽝 들이받는다: 모아 온 적과 끼인 적을 한꺼번에 압사, 주변 적은 튕겨 내고, 도끼는 자동 회수.
+    /// 부서지는 벽이면 부수고 관성으로 조금 더 밀려 나가고, 아니면 벽에 잠깐 박힌다.
+    /// </summary>
     void WallImpact()
     {
         int dirX = -dashNormal.x >= 0f ? 1 : -1; // 벽 쪽 방향
+        Vector2 dashDir = -dashNormal;
         Vector2 point = axe.transform.position;
+        var wallCol = axe.StuckCollider;
+        Breakable wall = wallCol ? wallCol.GetComponent<Breakable>() : null;
+        bool breaks = wall && wall.gameObject.activeInHierarchy && wall.Accepts(HitType.Charge);
 
-        // 몸과 벽 사이에 끼인 적은 전부 압사
-        CrushOverlapping(dirX);
+        // 몸 앞/몸과 겹친 적도 모아서 한꺼번에 압사
         Bounds b = col.bounds;
-        foreach (var c in Physics2D.OverlapBoxAll((Vector2)b.center + new Vector2(dirX * b.extents.x, 0f), new Vector2(1.2f, b.size.y), 0f, EnemyMask))
-            if (c.TryGetComponent(out EnemyDummy e) && e.Alive && e.WallDistance(dirX, groundMask, carryRange) <= carryRange)
-                e.Crush(dirX);
+        foreach (var c in Physics2D.OverlapBoxAll((Vector2)b.center + new Vector2(dirX * b.extents.x * 0.5f, 0f), new Vector2(b.size.x + 1.2f, b.size.y), 0f, EnemyMask))
+            if (c.TryGetComponent(out EnemyDummy e) && e.Alive) collected.Add(e);
+        CrushCollected(dirX, false);
 
         // 벽 충격파: 주변 적을 벽 반대쪽으로 튕겨 낸다
         hitSet.Clear();
@@ -815,21 +876,48 @@ public class PlayerController : MonoBehaviour
         }
 
         Effects.Flash(point, new Vector2(0.35f, 3f), new Color(1f, 0.95f, 0.8f, 0.8f), 0.12f);
-        Effects.Debris(new Bounds(point, new Vector3(0.4f, 1.5f, 0f)), new Color(0.35f, 0.36f, 0.38f), 10, dashNormal * 5f, 0.8f);
         CameraRig.HitStop(0.1f);
         CameraRig.Shake(0.45f, 0.3f);
 
         axe.Catch();
-
-        rb.gravityScale = defaultGravity;
-        rb.linearVelocity = dashNormal * 3f + Vector2.up * 4f; // 반동으로 살짝 튕겨 나온다
         maxFallSpeed = 0f;
         apexY = transform.position.y;
-        state = PlayerState.Idle;
+
+        if (breaks)
+        {
+            // 엄청난 무게 + 속도 = 멈출 수 없는 관성: 벽을 부수고도 계속 밀려 나간다
+            wall.TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = point, power = 1f });
+            rb.gravityScale = defaultGravity;
+            rb.linearVelocity = new Vector2(dashDir.x * axeDashSpeed * breakThroughSpeedRatio, Mathf.Min(0f, dashDir.y * axeDashSpeed));
+            momentumTimer = breakThroughSlideTime;
+            state = PlayerState.Move;
+        }
+        else
+        {
+            // 튕겨 나오지 않고 벽에 잠깐 박힌다
+            Effects.Debris(new Bounds(point, new Vector3(0.4f, 1.5f, 0f)), new Color(0.35f, 0.36f, 0.38f), 10, dashNormal * 5f, 0.8f);
+            impactDirX = dirX;
+            rb.linearVelocity = Vector2.zero;
+            state = PlayerState.WallStick;
+            stateTimer = 0f;
+        }
+    }
+
+    void WallStickUpdate(float dt)
+    {
+        stateTimer += dt;
+        rb.linearVelocity = Vector2.zero;
+        if (stateTimer >= wallStickTime)
+        {
+            rb.gravityScale = defaultGravity;
+            state = PlayerState.Idle;
+        }
     }
 
     void EndPull()
     {
+        // 벽 앞까지 몰고 온 적은 한꺼번에 압사, 나머지는 풀어 준다
+        CrushCollected(Facing, true);
         rb.gravityScale = defaultGravity;
         rb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.15f, 2.5f);
         maxFallSpeed = 0f;
@@ -847,6 +935,8 @@ public class PlayerController : MonoBehaviour
         apexY = respawnPoint.y;
         state = PlayerState.Idle;
         wasPlowing = false;
+        momentumTimer = 0f;
+        collected.Clear();
         if (axe.State != AxeState.Held) axe.Recall();
     }
 

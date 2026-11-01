@@ -91,13 +91,14 @@ public class EnemyDummy : MonoBehaviour, IHittable
         if (hp <= 0 && !dying) StartCoroutine(Die(false, 0));
     }
 
-    /// <summary>벽과 주인공 사이에 끼어 한 번에 터진다.</summary>
-    public void Crush(int dirX)
+    /// <summary>벽과 주인공 사이에 끼어 한 번에 터진다.
+    /// solo=false면 히트스톱/화면 흔들림을 생략한다(여러 마리를 동시에 터뜨릴 때 호출한 쪽에서 한 번만 낸다).</summary>
+    public void Crush(int dirX, bool solo = true)
     {
         if (!Alive) return;
         hp = 0;
         StopAllCoroutines();
-        StartCoroutine(Die(true, dirX));
+        StartCoroutine(Die(true, dirX, solo));
     }
 
     void Update()
@@ -120,7 +121,7 @@ public class EnemyDummy : MonoBehaviour, IHittable
         }
     }
 
-    IEnumerator Die(bool crushed, int dirX)
+    IEnumerator Die(bool crushed, int dirX, bool solo = true)
     {
         dying = true;
         if (crushed)
@@ -130,8 +131,11 @@ public class EnemyDummy : MonoBehaviour, IHittable
             Effects.Flash(new Vector2(b.center.x + dirX * b.extents.x * 0.6f, b.center.y), new Vector2(0.25f, b.size.y * 1.3f), Color.white, 0.12f);
             Effects.Debris(b, baseColor, 24, new Vector2(-dirX * 6f, 3f), 1.4f);
             Effects.Debris(b, baseColor * 0.5f, 10, new Vector2(-dirX * 3f, 6f), 1f);
-            CameraRig.HitStop(0.14f);
-            CameraRig.Shake(0.5f, 0.3f);
+            if (solo)
+            {
+                CameraRig.HitStop(0.14f);
+                CameraRig.Shake(0.5f, 0.3f);
+            }
         }
         else
         {

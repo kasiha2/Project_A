@@ -41,6 +41,8 @@ public class Axe : MonoBehaviour
 
     public AxeState State { get; private set; } = AxeState.Held;
     public Vector2 StuckNormal => stuckNormal;
+    /// <summary>도끼가 박힌 벽/바닥의 콜라이더.</summary>
+    public Collider2D StuckCollider { get; private set; }
     public bool IsStuckInWall => State == AxeState.Stuck && Mathf.Abs(stuckNormal.x) > 0.5f;
 
     /// <summary>끌어당기기 도착 지점(플레이어 발 위치 기준).</summary>
@@ -130,7 +132,7 @@ public class Axe : MonoBehaviour
         {
             transform.position = wall.centroid;
             HitAlong(wall.centroid);
-            Stick(wall.normal);
+            Stick(wall.normal, wall.collider);
             return;
         }
 
@@ -143,10 +145,11 @@ public class Axe : MonoBehaviour
         if (Vector2.Distance(pos, owner.hand.position) >= chainLength) Recall();
     }
 
-    void Stick(Vector2 normal)
+    void Stick(Vector2 normal, Collider2D surface)
     {
         State = AxeState.Stuck;
         stuckNormal = normal;
+        StuckCollider = surface;
         // 날이 벽 쪽, 자루가 바깥으로 나오게
         visual.up = -normal;
 
@@ -187,12 +190,15 @@ public class Axe : MonoBehaviour
             var comp = (Component)target;
             if (!hitSet.Add(comp)) continue;
 
-            float side = Mathf.Sign(comp.transform.position.x - pos.x);
+            // 도끼가 날아가는 방향으로 낮게 밀어낸다 (적이 주인공 쪽으로 튀지 않게)
+            float side = State == AxeState.Returning
+                ? Mathf.Sign(owner.hand.position.x - pos.x)
+                : Mathf.Sign(dir.x);
             if (side == 0) side = owner.Facing;
             target.TakeHit(new HitInfo
             {
                 damage = damage,
-                knockback = new Vector2(side * knockback, 4f),
+                knockback = new Vector2(side * knockback, 1.5f),
                 type = HitType.Axe,
                 point = pos,
             });
