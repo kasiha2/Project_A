@@ -10,7 +10,7 @@ public enum AxeState { Held, Flying, Stuck, Returning }
 /// - 조종: 조준 모드에서 던지기를 누르고 있는 동안 날아가는 도끼가 마우스 쪽으로 방향을 튼다.
 /// - 관절 사슬: 사슬이 지형 모서리에 걸리면 그 모서리가 관절로 고정되고, 관절과 도끼 사이는 다시 직선이다.
 ///   (플레이어 쪽 / 도끼 쪽 모두 감기고, 다시 직선으로 보이게 되면 풀린다)
-/// - 사슬 경로 길이가 최대 사거리이며, 끝까지 늘어나면 자동으로 돌아온다.
+/// - 사슬 경로 길이가 최대 사거리이며(관절 하나마다 jointBonusLength만큼 늘어난다), 끝까지 늘어나면 자동으로 돌아온다.
 /// - 회수할 때는 사슬 경로(관절)를 거꾸로 따라 돌아오며 경로상의 적을 친다.
 /// 벽에 박히면 One-way 발판이 된다.
 /// </summary>
@@ -26,7 +26,12 @@ public class Axe : MonoBehaviour
     public bool holdToFly = true;
     public float minFlightTime = 0.12f;  // 짧게 눌러도 이만큼은 날아간다
     public float throwSpeed = 22f;
-    public float chainLength = 14f;
+    [Tooltip("관절이 없을 때 최대 사거리 (사슬 경로 길이)")]
+    public float chainLength = 16f;
+    [Tooltip("관절이 하나 생길 때마다 늘어나는 사거리 (모서리를 감아 던지는 플레이 보상)")]
+    public float jointBonusLength = 4f;
+    [Tooltip("사거리 보너스를 주는 최대 관절 수")]
+    public int maxBonusJoints = 3;
     public float radius = 0.25f;
     public float spinSpeed = 1200f;
 
@@ -66,6 +71,9 @@ public class Axe : MonoBehaviour
     public Vector2 PullTarget => IsStuckInWall
         ? (Vector2)platform.transform.position + Vector2.up * 0.15f
         : (Vector2)transform.position + stuckNormal * 0.6f;
+
+    /// <summary>지금 사슬이 늘어날 수 있는 최대 길이: 기본 + 관절 수 × 보너스.</summary>
+    public float MaxChainLength => chainLength + Mathf.Min(joints.Count, maxBonusJoints) * jointBonusLength;
 
     /// <summary>손 → 관절들 → 도끼 사슬 경로 길이.</summary>
     public float PathLength
@@ -188,8 +196,8 @@ public class Axe : MonoBehaviour
         visual.Rotate(0f, 0f, -spinSpeed * dt * Mathf.Sign(dir.x == 0 ? 1 : dir.x));
         HitAlong(pos, dir);
 
-        // 사슬이 끝까지 풀리면 돌아온다 (관절을 따라 잰 길이)
-        if (PathLength >= chainLength) Recall();
+        // 사슬이 끝까지 풀리면 돌아온다 (관절을 따라 잰 길이, 관절마다 사거리 보너스)
+        if (PathLength >= MaxChainLength) Recall();
     }
 
     void Stick(Vector2 normal, Collider2D surface)

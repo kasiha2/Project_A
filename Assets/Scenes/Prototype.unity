@@ -8159,7 +8159,9 @@ MonoBehaviour:
   holdToFly: 1
   minFlightTime: 0.12
   throwSpeed: 22
-  chainLength: 14
+  chainLength: 16
+  jointBonusLength: 4
+  maxBonusJoints: 3
   radius: 0.25
   spinSpeed: 1200
   steerTurnRate: 900
