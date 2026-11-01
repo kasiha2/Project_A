@@ -65,8 +65,9 @@ public class PlayerController : MonoBehaviour
     [Tooltip("관성 돌진으로 벽을 부술 때 남는 속도 비율")]
     [Range(0, 1)] public float chargeBreakSpeedRatio = 0.6f;
     [Tooltip("벽을 부순 직후 돌진 키를 뗐을 때: 이 감속으로 관성에 밀려 나간다 (보통 정지 감속 28보다 약하다)")]
-    public float chargeBreakSlideDecel = 16f;
-    public float chargeBreakSlideTime = 0.6f;
+    public float chargeBreakSlideDecel = 8f;
+    [Tooltip("관성 구간 길이. 이 동안은 걷기 속도 아래로 떨어져도 같은 감속으로 부드럽게 멈춘다")]
+    public float chargeBreakSlideTime = 1.2f;
     public float chargeKnockback = 14f;
     public float plowRehitDelay = 0.25f;
     [Tooltip("밀고 있는 적이 1명 늘 때마다 가속이 줄어드는 정도 (2명부터 적용)")]
@@ -354,8 +355,10 @@ public class PlayerController : MonoBehaviour
     {
         float target = moveInput * walkSpeed;
         float accel = grounded ? (Mathf.Abs(target) > 0.01f ? groundAccel : groundDecel) : airAccel;
-        // 벽을 부순 직후: 관성으로 밀려 나간다 (지금 속도가 걷기 속도보다 빠를 때만)
-        if (momentumTimer > 0f && Mathf.Abs(rb.linearVelocity.x) > walkSpeed) accel = momentumDecelNow;
+        // 벽을 부순 직후: 관성으로 밀려 나간다. 끝까지 같은 감속으로 부드럽게 멈춘다
+        // (걷기 속도 아래에서 일반 정지 감속으로 바뀌면 마지막에 뚝 멈추는 느낌이 난다)
+        // (멈춘 뒤 다시 걷기 시작할 때는 평소대로 가속)
+        if (momentumTimer > 0f && grounded && Mathf.Abs(rb.linearVelocity.x) > Mathf.Abs(target)) accel = momentumDecelNow;
         float vx = Mathf.MoveTowards(rb.linearVelocity.x, target, accel * dt);
         rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
         if (moveInput != 0f) SetFacing((int)Mathf.Sign(moveInput));

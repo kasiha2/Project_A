@@ -3136,8 +3136,12 @@ MonoBehaviour:
   chargeMaxSpeed: 12
   chargeAccel: 6
   chargeHitLevel: 0.35
-  chargeBreakLevel: 0.6
   chargeBoxSize: {x: 0.6, y: 1.5}
+  plowContactMargin: 0.1
+  chargeEmbedMinSpeed: 7
+  chargeBreakSpeedRatio: 0.6
+  chargeBreakSlideDecel: 8
+  chargeBreakSlideTime: 1.2
   chargeKnockback: 14
   plowRehitDelay: 0.25
   chargeResistPerEnemy: 0.4
