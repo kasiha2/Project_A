@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
-public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pull, AxeDash, WallStick, Slam }
+public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pull, AxeDash, WallStick, WallExit, Slam }
 
 [System.Serializable]
 public class AttackData
@@ -101,8 +101,12 @@ public class PlayerController : MonoBehaviour
     public int axeDashDamage = 2;
     public float wallImpactRadius = 2.2f;
     public float wallImpactKnockback = 10f;
-    [Tooltip("부서지지 않는 벽에 박혀 있는 시간")]
-    public float wallStickTime = 0.2f;
+    [Tooltip("부서지지 않는 벽에 몸이 파고드는 깊이 (몸 너비 대비)")]
+    [Range(0, 0.5f)] public float wallEmbedDepth = 0.25f;
+    [Tooltip("박힌 뒤 이 시간이 지나야 빠져나올 수 있다 (충돌 직후 입력으로 바로 빠지는 것 방지)")]
+    public float wallStickMinTime = 0.15f;
+    [Tooltip("벽에서 몸을 뽑아내는 데 걸리는 시간")]
+    public float wallExitTime = 0.18f;
     [Tooltip("벽을 부순 뒤 남는 속도 비율 (돌진 속도 대비)")]
     public float breakThroughSpeedRatio = 0.6f;
     [Tooltip("벽을 부순 뒤 관성으로 미끄러지는 시간 (이동안 감속이 약하다)")]
@@ -158,6 +162,9 @@ public class PlayerController : MonoBehaviour
     readonly HashSet<EnemyDummy> collected = new();
     float momentumTimer;
     int impactDirX;
+    Vector2 stickFlushPos, stickNormal, exitFrom;
+    SpriteRenderer[] sortedRenderers;
+    int[] baseSortingOrders;
     AttackData curAttack;
     int comboIndex;
     bool actionDone;
@@ -236,11 +243,12 @@ public class PlayerController : MonoBehaviour
             body.color = state == PlayerState.Charge ? Color.Lerp(baseColor, chargeColor, ChargeLevel) : baseColor;
         if (visual)
         {
-            if (state == PlayerState.WallStick)
+            if (state == PlayerState.WallStick || state == PlayerState.WallExit)
             {
-                // 벽에 처박혀 납작하게 눌린다 (몸 앞쪽이 벽 속으로 살짝 파고든 것처럼)
-                visual.localScale = new Vector3(Facing * 0.72f, 1.1f, 1f);
-                visual.localPosition = new Vector3(impactDirX * 0.25f, 0f, 0f);
+                // 벽에 박혀 있는 동안은 벽 쪽을 바라본 채 고정 (빠져나올 때 살짝 떨린다)
+                float jitter = state == PlayerState.WallExit ? Random.Range(-0.04f, 0.04f) : 0f;
+                visual.localScale = new Vector3(impactDirX, 1f, 1f);
+                visual.localPosition = new Vector3(jitter, 0f, 0f);
                 return;
             }
             // 슈퍼 점프를 모으는 동안 웅크린다
@@ -271,6 +279,7 @@ public class PlayerController : MonoBehaviour
             case PlayerState.Pull: PullUpdate(dt); break;
             case PlayerState.AxeDash: AxeDashUpdate(dt); break;
             case PlayerState.WallStick: WallStickUpdate(dt); break;
+            case PlayerState.WallExit: WallExitUpdate(dt); break;
             case PlayerState.Slam: SlamUpdate(dt); break;
         }
 
@@ -921,24 +930,74 @@ public class PlayerController : MonoBehaviour
         }
         else
         {
-            // 튕겨 나오지 않고 벽에 잠깐 박힌다
-            Effects.Debris(new Bounds(point, new Vector3(0.4f, 1.5f, 0f)), new Color(0.35f, 0.36f, 0.38f), 10, dashNormal * 5f, 0.8f);
+            // 튕겨 나오지 않고 몸의 일부가 벽 속으로 파고들어 박힌 채 멈춘다.
+            // 물리 엔진이 밀어내지 않도록 박혀 있는 동안은 Kinematic으로 고정한다.
+            Effects.Debris(new Bounds(point, new Vector3(0.4f, 1.5f, 0f)), WallDebrisColor, 12, dashNormal * 5f, 0.8f);
             impactDirX = dirX;
+            stickFlushPos = rb.position;
+            stickNormal = dashNormal;
             rb.linearVelocity = Vector2.zero;
+            rb.bodyType = RigidbodyType2D.Kinematic;
+            rb.position = stickFlushPos + dashDir * (col.bounds.size.x * wallEmbedDepth);
+            SetBehindWall(true);
             state = PlayerState.WallStick;
             stateTimer = 0f;
         }
     }
 
+    static readonly Color WallDebrisColor = new(0.35f, 0.36f, 0.38f);
+
+    /// <summary>벽에 박혀 있다. 이동하거나 점프 키를 누르면 빠져나오기 시작한다.</summary>
     void WallStickUpdate(float dt)
     {
         stateTimer += dt;
         rb.linearVelocity = Vector2.zero;
-        if (stateTimer >= wallStickTime)
+        bool wantsOut = moveInput != 0f || Time.time - jumpPressedTime <= jumpBuffer;
+        if (stateTimer >= wallStickMinTime && wantsOut)
         {
-            rb.gravityScale = defaultGravity;
-            state = PlayerState.Idle;
+            jumpPressedTime = -10f;
+            exitFrom = rb.position;
+            state = PlayerState.WallExit;
+            stateTimer = 0f;
+            Vector2 wallPoint = (Vector2)col.bounds.center + new Vector2(impactDirX * col.bounds.extents.x, 0f);
+            Effects.Debris(new Bounds(wallPoint, new Vector3(0.3f, 1.4f, 0f)), WallDebrisColor, 8, stickNormal * 3f, 0.6f);
+            CameraRig.Shake(0.12f, 0.15f);
         }
+    }
+
+    /// <summary>벽에서 몸을 뽑아낸다.</summary>
+    void WallExitUpdate(float dt)
+    {
+        stateTimer += dt;
+        float t = Mathf.Clamp01(stateTimer / wallExitTime);
+        float eased = 1f - (1f - t) * (1f - t);
+        rb.MovePosition(Vector2.Lerp(exitFrom, stickFlushPos + stickNormal * 0.05f, eased));
+        if (t >= 1f) ReleaseFromWall();
+    }
+
+    void ReleaseFromWall()
+    {
+        rb.bodyType = RigidbodyType2D.Dynamic;
+        rb.gravityScale = defaultGravity;
+        rb.linearVelocity = Vector2.zero;
+        SetBehindWall(false);
+        state = PlayerState.Idle;
+    }
+
+    // 박혀 있는 동안 몸(과 손에 든 도끼)을 벽보다 뒤에 그려서, 파고든 부분이 벽 속에 있는 것처럼 보이게 한다
+    void SetBehindWall(bool behind)
+    {
+        if (sortedRenderers == null)
+        {
+            var list = new List<SpriteRenderer>();
+            list.AddRange(visual.GetComponentsInChildren<SpriteRenderer>(true));
+            list.AddRange(axe.visual.GetComponentsInChildren<SpriteRenderer>(true));
+            sortedRenderers = list.ToArray();
+            baseSortingOrders = new int[sortedRenderers.Length];
+            for (int i = 0; i < sortedRenderers.Length; i++) baseSortingOrders[i] = sortedRenderers[i].sortingOrder;
+        }
+        for (int i = 0; i < sortedRenderers.Length; i++)
+            sortedRenderers[i].sortingOrder = baseSortingOrders[i] - (behind ? 20 : 0);
     }
 
     void EndPull()
@@ -955,6 +1014,8 @@ public class PlayerController : MonoBehaviour
     // ───────────────────────── Misc ─────────────────────────
     void Respawn()
     {
+        if (rb.bodyType != RigidbodyType2D.Dynamic) rb.bodyType = RigidbodyType2D.Dynamic;
+        if (sortedRenderers != null) SetBehindWall(false);
         transform.position = respawnPoint;
         rb.linearVelocity = Vector2.zero;
         rb.gravityScale = defaultGravity;
