@@ -65,6 +65,35 @@ public class EnemyDummy : MonoBehaviour, IHittable
     }
 
     public float HalfWidth => col.bounds.extents.x;
+    public Vector2 Velocity => rb.linearVelocity;
+
+    /// <summary>밀려가는 방향 바로 앞에 맞닿은(간격 gap 이하) 다른 적. 없으면 null.</summary>
+    public EnemyDummy NextEnemyAhead(int dirX, LayerMask enemyMask, float gap, out float distance)
+    {
+        distance = float.PositiveInfinity;
+        if (!col.enabled) return null;
+        Bounds b = col.bounds;
+        Vector2 size = new(b.size.x * 0.5f, b.size.y * 0.8f);
+        float castHalf = b.extents.x * 0.5f;
+        EnemyDummy best = null;
+        foreach (var h in Physics2D.BoxCastAll(b.center, size, 0f, new Vector2(dirX, 0f), castHalf + gap, enemyMask))
+        {
+            if (h.collider == col) continue;
+            if (!h.collider.TryGetComponent(out EnemyDummy e) || !e.Alive) continue;
+            if ((e.transform.position.x - transform.position.x) * dirX <= 0f) continue; // 뒤에 있는 적은 제외
+            float d = Mathf.Max(0f, h.distance - castHalf);
+            if (d < distance) { distance = d; best = e; }
+        }
+        return best;
+    }
+
+    /// <summary>밀려가는 방향으로 벽 또는 다른 적까지 비어 있는 거리.</summary>
+    public float FreeDistance(int dirX, LayerMask wallMask, LayerMask enemyMask, float max)
+    {
+        float wall = WallDistance(dirX, wallMask, max);
+        NextEnemyAhead(dirX, enemyMask, max, out float enemy);
+        return Mathf.Min(wall, enemy);
+    }
 
     /// <summary>주인공이 몸으로 밀고 가는 중: 날아가지 않고 같은 속도로 떠밀린다.</summary>
     public void Carry(Vector2 velocity)

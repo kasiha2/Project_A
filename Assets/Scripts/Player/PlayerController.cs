@@ -423,10 +423,74 @@ public class PlayerController : MonoBehaviour
     [Tooltip("적과 벽 사이가 이 거리 이하로 좁아지면 압사")]
     public float crushGap = 0.35f;
 
+    // ── 압사 줄(chain) 판정 ──
+    // 플레이어 → 적 → 적 → … → 벽 처럼 서로 맞닿아 한 줄로 끼었을 때만 줄 전체를 한꺼번에 압사시킨다.
+    // 평소에는 적끼리 충돌해서 서로 밀린다(포개지지 않는다).
+    readonly List<EnemyDummy> chainBuf = new();
+    readonly List<EnemyDummy> boxBuf = new();
+
+    /// <summary>first부터 앞쪽으로 맞닿은 적을 따라간다. 마지막 적이 벽에 끼어 있으면 pinned.
+    /// nearWall: 줄의 맨 앞 적이 벽 가까이(carryRange 안)에 있다.</summary>
+    List<EnemyDummy> BuildChain(EnemyDummy first, int dirX, out bool pinned, out bool nearWall)
+    {
+        chainBuf.Clear();
+        pinned = nearWall = false;
+        var cur = first;
+        for (int i = 0; i < 16 && cur; i++)
+        {
+            chainBuf.Add(cur);
+            float wall = cur.WallDistance(dirX, groundMask, carryRange);
+            if (wall <= crushGap) { pinned = nearWall = true; break; }
+            var next = cur.NextEnemyAhead(dirX, EnemyMask, crushGap, out _);
+            if (!next || chainBuf.Contains(next)) { nearWall = wall <= carryRange; break; }
+            cur = next;
+        }
+        return chainBuf;
+    }
+
+    /// <summary>줄 전체를 동시에 압사. 히트스톱/흔들림은 한 번만.</summary>
+    int CrushChain(List<EnemyDummy> chain, int dirX)
+    {
+        int count = 0;
+        foreach (var e in chain)
+        {
+            if (!e || !e.Alive) continue;
+            e.Crush(dirX, false);
+            count++;
+        }
+        if (count > 0)
+        {
+            CameraRig.HitStop(0.12f + 0.02f * Mathf.Min(count, 4));
+            CameraRig.Shake(0.5f + 0.05f * Mathf.Min(count, 4), 0.35f);
+        }
+        return count;
+    }
+
+    /// <summary>상자 안의 살아 있는 적을 플레이어에게 가까운 순서로.</summary>
+    List<EnemyDummy> EnemiesInBox(Vector2 center, Vector2 size, int dirX)
+    {
+        boxBuf.Clear();
+        foreach (var c in Physics2D.OverlapBoxAll(center, size, 0f, EnemyMask))
+            if (c.TryGetComponent(out EnemyDummy e) && e.Alive && !boxBuf.Contains(e)) boxBuf.Add(e);
+        boxBuf.Sort((a, b) => (a.transform.position.x * dirX).CompareTo(b.transform.position.x * dirX));
+        return boxBuf;
+    }
+
+    /// <summary>몸 앞쪽 가장자리보다 뒤에 있으면 앞으로 끌어다 붙인다. 벽/앞 적과 겹치지 않는 만큼만.</summary>
+    bool PullInFront(EnemyDummy e, int dirX, float frontX, Vector2 velocity)
+    {
+        float wantX = frontX + dirX * e.HalfWidth;
+        float behind = (wantX - e.transform.position.x) * dirX;
+        if (behind <= 0f) return false;
+        float free = e.FreeDistance(dirX, groundMask, EnemyMask, carryRange);
+        e.PushAhead(e.transform.position.x + dirX * Mathf.Min(behind, free), velocity);
+        return true;
+    }
+
     /// <summary>
     /// 관성 돌진: 앞의 적을 낮고 빠르게 날려 보낸다.
-    /// - 몸과 겹친 적은 몸 앞으로 끌어다 붙여 절대 뒤로 빠지지 않게 한다.
-    /// - 벽 가까이 있는 적은 벽까지 떠밀고 가고, 벽에 끼면 압사시킨다.
+    /// - 몸과 겹친 적은 몸 앞으로 끌어다 붙이고, 앞을 막은 적까지 줄째로 밀어서 뒤로 빠지지 않게 한다.
+    /// - 줄이 벽 가까이 있으면 날리지 않고 벽까지 떠밀고 가며, 줄이 벽에 끼면 한꺼번에 압사시킨다.
     /// </summary>
     void PlowEnemies(Vector2 pushDir, Vector2 frontSize, float strength, HitType type, int damage, float carrySpeed)
     {
@@ -438,53 +502,39 @@ public class PlayerController : MonoBehaviour
         Vector2 boxSize = new(b.extents.x + frontSize.x, frontSize.y);
         // 날아가는 적은 항상 주인공보다 빨라야 다시 따라잡히지 않는다
         float launchX = Mathf.Max(chargeKnockback * (0.6f + strength), carrySpeed * 1.4f);
-        float carryX = Mathf.Max(carrySpeed, walkSpeed) * 1.1f;
-        bool hitAny = false;
+        Vector2 carryVel = new(dirX * Mathf.Max(carrySpeed, walkSpeed) * 1.1f, 0f);
 
-        foreach (var c in Physics2D.OverlapBoxAll(boxCenter, boxSize, 0f, EnemyMask))
+        var list = EnemiesInBox(boxCenter, boxSize, dirX);
+        if (list.Count == 0) return;
+
+        var chain = BuildChain(list[0], dirX, out bool pinned, out bool chainNearWall);
+        if (pinned)
         {
-            var target = c.GetComponentInParent<IHittable>();
-            if (target == null || target is Breakable) continue;
-            var comp = (Component)target;
-            var enemy = target as EnemyDummy;
-            if (enemy && !enemy.Alive) continue;
+            CrushChain(chain, dirX);
+            return;
+        }
 
-            // 끼임 판정은 재타격 대기와 상관없이 매 프레임
-            float wallDist = enemy ? enemy.WallDistance(dirX, groundMask, carryRange) : float.PositiveInfinity;
-            if (wallDist <= crushGap)
-            {
-                enemy.Crush(dirX);
-                continue;
-            }
+        bool hitAny = false;
+        foreach (var e in list)
+        {
+            bool inChain = chain.Contains(e);
+            bool behindFront = PullInFront(e, dirX, frontX, carryVel);
 
-            // 몸 앞쪽 가장자리보다 뒤에 있으면 앞으로 끌어다 붙인다 (벽을 넘지 않게)
-            bool behindFront = false;
-            if (enemy)
-            {
-                float wantX = frontX + dirX * enemy.HalfWidth;
-                float behind = (wantX - enemy.transform.position.x) * dirX;
-                if (behind > 0f)
-                {
-                    behindFront = true;
-                    enemy.PushAhead(enemy.transform.position.x + dirX * Mathf.Min(behind, wallDist), new Vector2(dirX * carryX, 0f));
-                }
-            }
-
-            bool cooling = plowHitTime.TryGetValue(comp, out float last) && Time.time - last < plowRehitDelay;
-            bool nearWall = wallDist <= carryRange;
-            if (nearWall || (cooling && behindFront)) enemy.Carry(new Vector2(dirX * carryX, 0f));
+            bool cooling = plowHitTime.TryGetValue(e, out float last) && Time.time - last < plowRehitDelay;
+            bool carry = chainNearWall && inChain;
+            if (carry || (cooling && behindFront)) e.Carry(carryVel);
             if (cooling) continue;
-            plowHitTime[comp] = Time.time;
+            plowHitTime[e] = Time.time;
 
-            if (nearWall)
+            if (carry)
             {
-                // 날리지 않고 피격 표시만 (곧 벽에 끼어 압사된다, 속도는 Carry가 유지)
-                enemy.Damage(0);
+                // 날리지 않고 피격 표시만 (곧 벽에 끼어 압사된다)
+                e.Damage(0);
                 hitAny = true;
                 continue;
             }
 
-            target.TakeHit(new HitInfo
+            e.TakeHit(new HitInfo
             {
                 damage = damage,
                 knockback = new Vector2(dirX * launchX, 2f + 2f * strength), // 낮고 빠르게
@@ -494,6 +544,11 @@ public class PlayerController : MonoBehaviour
             });
             hitAny = true;
         }
+
+        // 앞을 막고 있는 적까지 줄째로 밀어 준다 (이미 더 빠르게 날아가는 적은 그대로)
+        foreach (var e in chain)
+            if (e.Alive && e.Velocity.x * dirX < carryVel.x * dirX) e.Carry(carryVel);
+
         if (hitAny)
         {
             CameraRig.HitStop(0.05f);
@@ -503,19 +558,20 @@ public class PlayerController : MonoBehaviour
 
     /// <summary>
     /// 뚫고 지나가기가 끝나는 순간 몸과 겹쳐 있는 적 처리.
-    /// 벽 앞에 있으면 압사, 아니면 물리 엔진이 벽 너머로 밀어내지 않도록 앞쪽으로 튕겨 낸다.
+    /// 줄이 벽에 끼어 있으면 한꺼번에 압사, 아니면 물리 엔진이 벽 너머로 밀어내지 않도록 앞쪽으로 밀어 낸다.
     /// </summary>
     void CrushOverlapping(int dirX)
     {
         Bounds b = col.bounds;
-        foreach (var c in Physics2D.OverlapBoxAll(b.center, b.size, 0f, EnemyMask))
+        var list = EnemiesInBox(b.center, b.size, dirX);
+        if (list.Count == 0) return;
+        var chain = BuildChain(list[0], dirX, out bool pinned, out bool nearWall);
+        if (pinned || nearWall)
         {
-            if (!c.TryGetComponent(out EnemyDummy enemy) || !enemy.Alive) continue;
-            if (enemy.WallDistance(dirX, groundMask, carryRange) <= carryRange)
-                enemy.Crush(dirX);
-            else
-                enemy.Carry(new Vector2(dirX * 6f, 4f));
+            CrushChain(chain, dirX);
+            return;
         }
+        foreach (var e in list) e.Carry(new Vector2(dirX * 6f, 0f));
     }
 
     // ───────────────────────── Charge ─────────────────────────
@@ -761,8 +817,8 @@ public class PlayerController : MonoBehaviour
 
     /// <summary>
     /// 도끼 쪽으로 날아가는 동안: 앞의 적을 날려 보내지 않고 몸 앞에 붙여 수평으로 함께 밀고 간다.
-    /// 적이 몸 뒤로 빠져나가지 않도록 위치를 몸 앞으로 맞춘다.
-    /// 벽에 닿은 적은 그 자리에 멈춰 모여 있다가, 주인공이 벽에 부딪히는 순간 한꺼번에 압사된다.
+    /// 적끼리는 부딪혀 줄을 이루며 밀리고, 줄의 맨 앞이 벽에 닿아
+    /// 플레이어 → 적 → 적 → 벽으로 끼는 순간 줄 전체가 한꺼번에 압사된다.
     /// </summary>
     void CollectEnemies(Vector2 dir, float speed, int damage)
     {
@@ -774,31 +830,36 @@ public class PlayerController : MonoBehaviour
         Vector2 boxSize = new(b.extents.x + 0.8f, b.size.y);
         // 위로 튀어 오르지 않도록 수평 속도만 준다
         Vector2 velocity = new(dirX * Mathf.Max(speed * Mathf.Abs(dir.x), walkSpeed) * 1.05f, 0f);
-        bool hitAny = false;
 
-        foreach (var c in Physics2D.OverlapBoxAll(boxCenter, boxSize, 0f, EnemyMask))
+        var list = EnemiesInBox(boxCenter, boxSize, dirX);
+        if (list.Count == 0) return;
+        foreach (var e in list) collected.Add(e);
+
+        var chain = BuildChain(list[0], dirX, out bool pinned, out _);
+        if (pinned)
         {
-            if (!c.TryGetComponent(out EnemyDummy enemy) || !enemy.Alive) continue;
-            collected.Add(enemy);
+            CrushChain(chain, dirX);
+            return;
+        }
 
-            float wallDist = enemy.WallDistance(dirX, groundMask, carryRange);
-            if (wallDist <= crushGap)
-            {
-                enemy.Carry(Vector2.zero); // 벽에 붙어 대기
-                continue;
-            }
+        bool hitAny = false;
+        foreach (var e in list)
+        {
+            if (!PullInFront(e, dirX, frontX, velocity)) e.Carry(velocity);
 
-            // 몸 앞으로 끌어다 붙인다 (벽을 넘지 않게)
-            float wantX = frontX + dirX * enemy.HalfWidth;
-            float ex = enemy.transform.position.x;
-            float behind = (wantX - ex) * dirX;
-            float targetX = behind > 0f ? ex + dirX * Mathf.Min(behind, wallDist) : ex;
-            enemy.PushAhead(targetX, velocity);
-
-            if (plowHitTime.TryGetValue(enemy, out float last) && Time.time - last < plowRehitDelay) continue;
-            plowHitTime[enemy] = Time.time;
-            enemy.Damage(damage);
+            if (plowHitTime.TryGetValue(e, out float last) && Time.time - last < plowRehitDelay) continue;
+            plowHitTime[e] = Time.time;
+            e.Damage(damage);
             hitAny = true;
+        }
+
+        // 앞을 막고 있는 적까지 줄째로 밀어 준다
+        foreach (var e in chain)
+        {
+            if (!e.Alive) continue;
+            collected.Add(e);
+            if (e.WallDistance(dirX, groundMask, carryRange) <= crushGap) e.Carry(Vector2.zero); // 벽에 붙어 대기
+            else e.Carry(velocity);
         }
         if (hitAny)
         {
@@ -828,31 +889,32 @@ public class PlayerController : MonoBehaviour
     }
 
     /// <summary>
-    /// 모아 온 적을 한꺼번에 압사시킨다. 연출(히트스톱/흔들림)은 한 번만.
-    /// requireWall이면 벽 가까이 있는 적만 압사, 나머지는 앞으로 풀어 준다.
+    /// 모아 온 적 처리. 연출(히트스톱/흔들림)은 한 번만.
+    /// requireWall=false: 벽을 들이받은 순간이므로 모아 온 적 전부 압사.
+    /// requireWall=true : 플레이어와 가장 가까운 적부터 벽까지 맞닿은 줄만 압사, 나머지는 앞으로 풀어 준다.
     /// </summary>
     int CrushCollected(int dirX, bool requireWall)
     {
         int count = 0;
-        foreach (var e in collected)
+        if (!requireWall)
         {
-            if (!e || !e.Alive) continue;
-            if (!requireWall || e.WallDistance(dirX, groundMask, carryRange) <= carryRange)
+            chainBuf.Clear();
+            foreach (var e in collected) if (e && e.Alive) chainBuf.Add(e);
+            count = CrushChain(chainBuf, dirX);
+        }
+        else
+        {
+            boxBuf.Clear();
+            foreach (var e in collected) if (e && e.Alive) boxBuf.Add(e);
+            if (boxBuf.Count > 0)
             {
-                e.Crush(dirX, false);
-                count++;
-            }
-            else
-            {
-                e.Carry(new Vector2(dirX * 4f, 0f));
+                boxBuf.Sort((a, b) => (a.transform.position.x * dirX).CompareTo(b.transform.position.x * dirX));
+                var chain = BuildChain(boxBuf[0], dirX, out bool pinned, out bool nearWall);
+                if (pinned || nearWall) count = CrushChain(chain, dirX);
+                foreach (var e in boxBuf) if (e.Alive) e.Carry(new Vector2(dirX * 4f, 0f));
             }
         }
         collected.Clear();
-        if (count > 0)
-        {
-            CameraRig.HitStop(0.12f + 0.02f * Mathf.Min(count, 4));
-            CameraRig.Shake(0.5f + 0.05f * Mathf.Min(count, 4), 0.35f);
-        }
         return count;
     }
 
