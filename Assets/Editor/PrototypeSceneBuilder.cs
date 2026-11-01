@@ -103,7 +103,7 @@ public static class PrototypeSceneBuilder
 
         // ── 튜토리얼 필드 (기본 코스와 멀리 떨어진 곳, 숫자 키로 순간이동) ──
         var fields = new GameObject("TutorialFields").transform;
-        var spawns = new Transform[5];
+        var spawns = new Transform[6];
         spawns[0] = Spawn(fields, "Spawn_0 (기본 코스)", new Vector2(0f, 0f));
 
         // 1번: 긴 평지. 왼쪽 부서지지 않는 벽, 오른쪽 부서지는 벽과 그 너머 절벽
@@ -148,6 +148,9 @@ public static class PrototypeSceneBuilder
         Block(f4, "F4_Upper_Wall", new Vector2(420.5f, 6.75f), new Vector2(1f, 4.5f), WallColor);   // 2층 오른쪽 벽 (도끼 박기용, 사슬 14칸 안)
         spawns[4] = Spawn(fields, "Spawn_4", new Vector2(408f, 0f));
 
+        // 5번: 모든 기능을 한 번씩 써 보는 코스 (왼쪽 → 오른쪽)
+        BuildField5(fields, spawns);
+
         var fieldEnemies = new GameObject("FieldEnemies").transform;
         foreach (var p in new[]
                  {
@@ -184,6 +187,75 @@ public static class PrototypeSceneBuilder
         sr.color = color;
         go.AddComponent<BoxCollider2D>();
         return go;
+    }
+
+    /// <summary>
+    /// 5번 필드: 모든 기능을 한 번씩 써 보는 코스. 구간 경계는 DebugHud의 힌트와 맞춘다.
+    ///  1) x 500~518  시작: 왼쪽 벽 앞 적 3 (평타 / 관성 돌진 압사)
+    ///  2) x 518~545  부서지는 벽(520) → 활주로 적 3 → 높은 벽(545) (관성 돌진 벽 파괴, 휘말림, 압사 / 끊고 날리기)
+    ///  3) x 545~548  높은 벽(높이 5): 도끼를 넘겨 조종해 박고 → 관절 → Q 가장자리 잡기
+    ///  4) x 548~556  구덩이: 건너편 절벽에 도끼 → E로 튕겨 올라 발판
+    ///  5) x 556~577  절벽 위 약한 바닥(슈퍼 점프 + 내려찍기) → 아래 방 적 3 → 부서지는 벽(576)에 Q 돌진
+    ///  6) x 577~595  2층 구조: 도끼 조종으로 2층 적 맞히기, 관절 + 가장자리 잡기
+    ///  7) x 595~630  아레나: 적 4 + 끝 벽(부서지지 않음)
+    /// </summary>
+    static void BuildField5(Transform fields, Transform[] spawns)
+    {
+        var f5 = new GameObject("Field5 (종합 코스)").transform;
+        f5.SetParent(fields);
+
+        // 1~3 구간 바닥 (위 0), 구덩이 x 548~556
+        Block(f5, "F5_Ground_A", new Vector2(524f, -1f), new Vector2(48f, 2f), GroundColor);          // x 500~548
+        Block(f5, "F5_Wall_Start", new Vector2(499.5f, 4f), new Vector2(1f, 10f), WallColor);
+        var b1 = Block(f5, "F5_Breakable_1", new Vector2(520f, 2.5f), new Vector2(0.8f, 5f), BarricadeColor);
+        b1.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
+        Block(f5, "F5_TallWall", new Vector2(545.5f, 2.5f), new Vector2(1f, 5f), WallColor);         // x 545~546, 높이 5
+
+        // 4~5 구간: 절벽(위 1.8), 약한 바닥, 아래 방
+        Block(f5, "F5_Cliff", new Vector2(559f, -4.1f), new Vector2(6f, 11.8f), GroundColor);          // x 556~562
+        var weak = Block(f5, "F5_WeakFloor (Slam 3+)", new Vector2(564f, 1.55f), new Vector2(4f, 0.5f), WeakFloorColor);
+        var weakB = weak.AddComponent<Breakable>();
+        weakB.breakBy = BreakFlags.Slam;
+        weakB.minSlamHeight = 3f;
+        weakB.debrisColor = WeakFloorColor;
+        Block(f5, "F5_Room_Ceiling", new Vector2(571f, 0.9f), new Vector2(10f, 1.8f), GroundColor);   // x 566~576
+        // 천장 위를 걸어가 방을 건너뛰지 못하게 막는 벽 (높이 5.2: 슈퍼 점프로 못 넘는다)
+        Block(f5, "F5_RoofWall", new Vector2(575.5f, 4.4f), new Vector2(1f, 5.2f), WallColor);       // x 575~576, y 1.8~7
+        Block(f5, "F5_Ground_B", new Vector2(596f, -6.5f), new Vector2(68f, 7f), GroundColor);        // x 562~630, 위 -3
+        var b2 = Block(f5, "F5_Breakable_Room", new Vector2(576.4f, -1.5f), new Vector2(0.8f, 3f), BarricadeColor);
+        b2.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
+
+        // 6 구간: 2층
+        Block(f5, "F5_Upper", new Vector2(588f, 1f), new Vector2(8f, 1f), GroundColor);               // x 584~592, 위 1.5 (바닥에서 4.5)
+        Block(f5, "F5_Upper_Wall", new Vector2(592.5f, 3.75f), new Vector2(1f, 4.5f), WallColor);
+
+        // 7 구간: 아레나 끝 벽
+        Block(f5, "F5_Wall_End", new Vector2(630.5f, 2f), new Vector2(1f, 10f), WallColor);
+
+        // 체크포인트
+        var cps = new GameObject("F5_Checkpoints").transform;
+        cps.SetParent(f5);
+        foreach (var cp in new[]
+                 {
+                     new Vector2(512f, 0f), new Vector2(546.6f, 0f), new Vector2(558f, 1.8f),
+                     new Vector2(564f, -3f), new Vector2(580f, -3f), new Vector2(600f, -3f),
+                 })
+            Checkpoint(cps, cp);
+
+        // 적
+        var enemies = new GameObject("F5_Enemies").transform;
+        enemies.SetParent(f5);
+        foreach (var e in new[]
+                 {
+                     new Vector2(504f, 0.8f), new Vector2(505.6f, 0.8f), new Vector2(507.2f, 0.8f),   // 1
+                     new Vector2(526f, 0.8f), new Vector2(530f, 0.8f), new Vector2(534f, 0.8f),       // 2
+                     new Vector2(568f, -2.2f), new Vector2(570.5f, -2.2f), new Vector2(573f, -2.2f),  // 5 아래 방
+                     new Vector2(589f, 2.3f),                                                          // 6 2층 위
+                     new Vector2(605f, -2.2f), new Vector2(609f, -2.2f), new Vector2(613f, -2.2f), new Vector2(617f, -2.2f), // 7
+                 })
+            CreateEnemy(enemies, e);
+
+        spawns[5] = Spawn(fields, "Spawn_5", new Vector2(512f, 0f));
     }
 
     static Transform Spawn(Transform parent, string name, Vector2 feet)

@@ -65,9 +65,16 @@ public class EnemyDummy : MonoBehaviour, IHittable
         if (!col.enabled) return float.PositiveInfinity;
         Bounds b = col.bounds;
         Vector2 size = new(b.size.x * 0.5f, b.size.y * 0.8f);
-        var hit = Physics2D.BoxCast(b.center, size, 0f, new Vector2(dirX, 0f), b.extents.x * 0.5f + maxDistance, wallMask);
-        wall = hit.collider;
-        return hit.collider ? Mathf.Max(0f, hit.distance - b.extents.x * 0.5f) : float.PositiveInfinity;
+        float castHalf = b.extents.x * 0.5f;
+        float best = float.PositiveInfinity;
+        foreach (var hit in Physics2D.BoxCastAll(b.center, size, 0f, new Vector2(dirX, 0f), castHalf + maxDistance, wallMask))
+        {
+            // 한쪽 방향 발판(박힌 도끼 발판 등)은 옆으로 밀리는 적을 막지 않으므로 벽이 아니다
+            if (hit.collider.usedByEffector || hit.collider.isTrigger) continue;
+            float d = Mathf.Max(0f, hit.distance - castHalf);
+            if (d < best) { best = d; wall = hit.collider; }
+        }
+        return best;
     }
 
     public float HalfWidth => col.bounds.extents.x;

@@ -15,6 +15,22 @@ public class DebugHud : MonoBehaviour
         if (kb != null && kb.f1Key.wasPressedThisFrame) show = !show;
     }
 
+    /// <summary>5번 종합 코스: 지금 구간에서 써 볼 기능 힌트 (구간 경계는 PrototypeSceneBuilder.BuildField5와 같다).</summary>
+    static string Field5Hint(float x)
+    {
+        if (x < 499f || x > 632f) return "";
+        string hint =
+            x < 518f ? "1/7 시작: 왼쪽 적들에게 평타(마우스 방향), 또는 Shift 관성 돌진으로 왼쪽 벽에 몰아 압사" :
+            x < 545f ? "2/7 관성 돌진으로 부서지는 벽을 뚫고, 활주로의 적을 휘말려 밀기. 끝까지 밀면 압사, 중간에 끊으면 30도로 날아감" :
+            x < 548f ? "3/7 높은 벽(슈퍼 점프로 못 넘음): Ctrl+좌클릭으로 도끼를 벽 너머로 조종해 박기 → 관절 → Q로 가장자리 잡고 오르기" :
+            x < 556f ? "4/7 구덩이: 건너편 절벽에 도끼를 박고 E로 튕겨 올라 발판 → 점프로 절벽 위" :
+            x < 577f ? "5/7 약한 바닥: 슈퍼 점프(서서 Space 길게) 후 S로 내려찍기 → 아래 방. 오른쪽 부서지는 벽에 도끼를 박고 Q 돌진" :
+            x < 595f ? "6/7 2층: 도끼를 2층 왼쪽 모서리 옆으로 올렸다 꺾어 2층 적 맞히기 / 2층 벽에 박고 Q로 가장자리 잡기" :
+                       "7/7 아레나: 모든 기술 자유롭게. 끝 벽에 관성 돌진/Q로 박히기, 적을 벽에 몰아 압사";
+        // 도움말 상자가 너무 넓어지지 않게 문장마다 줄을 바꾼다
+        return "\n\n[종합 코스] " + hint.Replace(". ", ".\n   ").Replace(", 또는", "\n   또는");
+    }
+
     void OnGUI()
     {
         if (!show || !player) return;
@@ -39,10 +55,11 @@ public class DebugHud : MonoBehaviour
             "E  박힌 도끼 위로 튕겨 올라 발판에 서기 (관절이 있으면 불가)\n" +
             "Q  박힌 도끼로 돌진: 적을 모아 벽에 압사, 도끼 자동 회수\n" +
             "   관절이 있으면 첫 관절까지 날아가고, 위쪽 모서리면 가장자리를 잡고 올라간다\n" +
-            "1 / 2 / 3 / 4  튜토리얼 필드 이동,  0  기본 코스\n" +
+            "1 ~ 4  튜토리얼 필드,  5  종합 코스,  0  기본 코스\n" +
             "R  재시작(현재 필드)    F1  도움말 끄기\n\n" +
             $"State: {player.State}   Attack: {player.CurrentAttackName}\n" +
-            $"Charge: {player.ChargeLevel:P0}   Super Jump: {player.SuperJumpLevel:P0}   Axe: {player.axe.State}";
+            $"Charge: {player.ChargeLevel:P0}   Super Jump: {player.SuperJumpLevel:P0}   Axe: {player.axe.State}" +
+            Field5Hint(player.transform.position.x);
 
         // 창이 작으면 상자 전체를 축소해 화면 안에 들어오게 한다 (가로는 화면의 절반, 세로는 화면 높이까지)
         var content = new GUIContent(text);
