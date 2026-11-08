@@ -10,12 +10,16 @@ public class EnemyView : MonoBehaviour
     Enemy self;
     Color baseColor;
     float flashTimer;
+    Vector3 bodyBase;
+    /// <summary>몸을 흔들거나 띄우는 오프셋 (도둑의 조롱, 떨림 등).</summary>
+    [System.NonSerialized] public Vector2 bodyOffset;
 
     void Awake()
     {
         self = GetComponent<Enemy>();
         if (!body) body = GetComponentInChildren<SpriteRenderer>();
         baseColor = body.color;
+        bodyBase = body.transform.localPosition;
     }
 
     public void Flash() => flashTimer = 0.08f;
@@ -25,6 +29,7 @@ public class EnemyView : MonoBehaviour
     void Update()
     {
         flashTimer -= Time.deltaTime;
+        body.transform.localPosition = bodyBase + (Vector3)bodyOffset;
         if (flashTimer > 0f) { body.color = Color.white; return; }
         float hpRatio = Mathf.Clamp01((float)self.Hp / self.Health.maxHp);
         Color c = Color.Lerp(baseColor * 0.45f, baseColor, hpRatio);

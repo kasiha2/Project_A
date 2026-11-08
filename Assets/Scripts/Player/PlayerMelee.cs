@@ -31,8 +31,10 @@ public class PlayerMelee : PlayerAbility
     readonly HashSet<Component> hitSet = new();
 
     public string CurrentAttackName => State == PlayerState.Attack && cur != null ? cur.name : "-";
-    bool AxeInHand => P.axe.State == AxeState.Held;
-    AttackData[] CurrentCombo => AxeInHand ? attacks.axeCombo : attacks.shieldCombo;
+    bool AxeInHand => P.axe.State == AxeState.Held && P.Equipment.HasAxe;
+    /// <summary>도끼를 들면 도끼 콤보, 던져서 손에 없으면 방패 강타, 빼앗겼거나 방패도 없으면(약탈) 주먹.</summary>
+    AttackData[] CurrentCombo => AxeInHand ? attacks.axeCombo
+        : P.Equipment.HasAxe && P.Equipment.HasShield ? attacks.shieldCombo : attacks.fistCombo;
 
     protected override void Awake()
     {
@@ -128,6 +130,8 @@ public class PlayerMelee : PlayerAbility
         }
         else
             Effects.Flash(center, boxSize, isAxe ? new Color(1f, 0.9f, 0.6f, 0.45f) : new Color(0.6f, 0.8f, 1f, 0.45f), 0.08f, angle);
+
+        P.Debuffs.NotifyMeleeSwing(center, boxSize, angle); // 족쇄 사슬 끊기
 
         bool any = false;
         hitSet.Clear();

@@ -14,18 +14,20 @@ public class Projectile : MonoBehaviour
     Vector2 velocity;
     Enemy shooter;
     int reflectedDamage;
+    DebuffDef payload;
     bool reflected, broken;
     SpriteRenderer sr;
 
-    public static Projectile Fire(Vector2 origin, Vector2 velocity, Enemy shooter, int reflectedDamage)
+    public static Projectile Fire(Vector2 origin, Vector2 velocity, Enemy shooter, int reflectedDamage, DebuffDef payload = null, Color? color = null)
     {
-        var sr = Effects.Quad(origin, new Vector2(0.36f, 0.36f), new Color(0.95f, 0.45f, 0.95f), 11);
+        var sr = Effects.Quad(origin, new Vector2(0.36f, 0.36f), color ?? new Color(0.95f, 0.45f, 0.95f), 11);
         sr.name = "Projectile";
         var p = sr.gameObject.AddComponent<Projectile>();
         p.sr = sr;
         p.velocity = velocity;
         p.shooter = shooter;
         p.reflectedDamage = reflectedDamage;
+        p.payload = payload;
         return p;
     }
 
@@ -57,7 +59,7 @@ public class Projectile : MonoBehaviour
         if (!reflected)
         {
             if (Phys.OverlapCircle(pos, radius, Layers.PlayerMask) > 0 && Phys.Overlaps[0].TryGetComponent(out PlayerController player))
-                player.Shield.ReceiveAttack(new EnemyAttack { origin = pos, projectile = true, source = shooter, proj = this });
+                player.Shield.ReceiveAttack(new EnemyAttack { origin = pos, projectile = true, source = shooter, proj = this, payload = payload });
         }
         else
         {

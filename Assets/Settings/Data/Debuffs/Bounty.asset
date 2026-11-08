@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 781b8f2e60ec6884592914f2b68157ab, type: 3}
+  m_Name: Bounty
+  m_EditorClassIdentifier: Anathema::BountyDef
+  displayName: "\uD604\uC0C1\uAE08 \uD45C\uC2DD"
+  part: 3
+  restrictsMovement: 0
+  maxStacks: 1
+  gruntPrefab: {fileID: 7631487437060726064, guid: 916ea450c6d2951469fe3ef39e311307, type: 3}
+  spawnInterval: 2.2
+  maxAlive: 4
+  rangedTempo: 1.7
+  markColor: {r: 0.95, g: 0.15, b: 0.12, a: 1}

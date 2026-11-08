@@ -8,6 +8,11 @@ public class EnemyHealth : MonoBehaviour
     public float respawnDelay = 2.5f;
     [Tooltip("이 높이 아래로 떨어지면 죽은 것으로 보고 다시 나타난다 (안전장치)")]
     public float killY = -30f;
+    [Tooltip("끄면 죽은 뒤 다시 나타나지 않고 사라진다 (현상금 표식으로 추가 스폰된 적 등)")]
+    public bool respawns = true;
+
+    /// <summary>쓰러진 순간 (몸이 사라질 때).</summary>
+    public event System.Action Died;
 
     Enemy self;
     Vector3 spawnPos;
@@ -69,6 +74,8 @@ public class EnemyHealth : MonoBehaviour
         alive = false;
         view.SetVisible(false);
         self.Motor.Deactivate();
+        Died?.Invoke();
+        if (!respawns) { Destroy(gameObject); yield break; }
 
         yield return new WaitForSeconds(respawnDelay);
         self.Motor.ResetAt(spawnPos);

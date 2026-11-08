@@ -36,12 +36,42 @@ public class EnemyMotor : MonoBehaviour
             if (flyTime > 3f) { EndFlight(); staggerTimer = 0f; } // 안전장치
         }
         staggerTimer -= dt;
+        if (walking)
+        {
+            // 스스로 걷는 중 (EnemyChaser, EnemyThief): 맞거나 밀리는 중이 아닐 때만
+            walking = false;
+            if (staggerTimer <= 0f && !flying)
+            {
+                rb.linearVelocity = new Vector2(Mathf.MoveTowards(rb.linearVelocity.x, walkVelocity, walkAccel * dt), rb.linearVelocity.y);
+                return;
+            }
+        }
         if (staggerTimer <= 0f && Mathf.Abs(rb.linearVelocity.y) < 0.05f)
         {
             float vx = Mathf.MoveTowards(rb.linearVelocity.x, 0f, groundFriction * dt);
             rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
         }
     }
+
+    bool walking;
+    float walkVelocity, walkAccel;
+
+    /// <summary>이번 물리 스텝에 이 속도로 걷는다 (매 프레임 불러야 계속 걷는다).</summary>
+    public void Walk(float velocityX, float accel = 30f)
+    {
+        walking = true;
+        walkVelocity = velocityX;
+        walkAccel = accel;
+    }
+
+    /// <summary>위로 뛴다 (낮은 턱 넘기).</summary>
+    public void Hop(float velocityY)
+    {
+        if (staggerTimer > 0f || flying) return;
+        rb.linearVelocity = new Vector2(rb.linearVelocity.x, velocityY);
+    }
+
+    public bool Grounded => Mathf.Abs(rb.linearVelocity.y) < 0.05f;
 
     /// <summary>맞아서 날아간다.</summary>
     public void Knock(Vector2 velocity, float stagger)

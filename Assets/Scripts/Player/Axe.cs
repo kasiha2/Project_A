@@ -75,6 +75,14 @@ public class Axe : MonoBehaviour
     public float PathLength => chain.PathLength(owner.hand.position, transform.position);
 
     AxeChain chain;
+    bool shown = true;
+
+    void SetShown(bool on)
+    {
+        if (shown == on) return;
+        shown = on;
+        visual.gameObject.SetActive(on);
+    }
     AxeChainView chainView;
     Vector2 dir, stuckNormal;
     float flightTime;
@@ -98,6 +106,7 @@ public class Axe : MonoBehaviour
         {
             case AxeState.Held:
                 transform.position = owner.hand.position;
+                SetShown(owner.Equipment.HasAxe); // 약탈당하면 손에 도끼가 없다
                 // 바라보는 방향에 맞춰 좌우 반전 후 앞쪽으로 기울인다
                 visual.localScale = new Vector3(owner.Facing, 1f, 1f);
                 visual.localRotation = Quaternion.Euler(0f, 0f, -35f * owner.Facing);

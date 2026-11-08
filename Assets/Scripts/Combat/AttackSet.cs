@@ -21,6 +21,13 @@ public class AttackSet : ScriptableObject
         new() { name = "Shield Slam", windup = 0.18f, active = 0.10f, recovery = 0.35f, damage = 2, knockback = new(14f, 5f), boxOffset = new(1.0f, 1f), boxSize = new(1.2f, 1.6f), lunge = 6f, hitStop = 0.08f, shake = 0.2f },
     };
 
+    [Tooltip("도끼를 빼앗겼을 때 (약탈)")]
+    public AttackData[] fistCombo =
+    {
+        new() { name = "Fist 1", windup = 0.10f, active = 0.06f, recovery = 0.20f, damage = 1, knockback = new(5f, 2f), boxOffset = new(0.85f, 1f), boxSize = new(0.9f, 1.0f), lunge = 3f, hitStop = 0.04f, shake = 0.08f },
+        new() { name = "Fist 2", windup = 0.16f, active = 0.08f, recovery = 0.32f, damage = 1, knockback = new(10f, 4f), boxOffset = new(0.9f, 1f), boxSize = new(1.0f, 1.2f), lunge = 4.5f, hitStop = 0.07f, shake = 0.15f },
+    };
+
     [Tooltip("근접 패링 직후의 다음 공격: 가늘고 길게, 순식간에, 잡몹은 한 방")]
     public AttackData parrySlash = new()
     {

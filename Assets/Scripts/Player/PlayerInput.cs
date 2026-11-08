@@ -45,6 +45,8 @@ public class PlayerInput : MonoBehaviour
     public bool SlamPressed { get; private set; }
     public bool ParryPressed { get; private set; }
     public bool SwitchPressed { get; private set; }
+    /// <summary>평타 키를 이번에 눌렀다 (무장 봉쇄 몸부림 등). 공격 시작은 AttackBuffered를 쓴다.</summary>
+    public bool AttackPressed { get; private set; }
 
     float jumpPressedTime = -10f, attackPressedTime = -10f;
     public bool JumpBuffered => Time.time - jumpPressedTime <= jumpBuffer;
@@ -142,7 +144,7 @@ public class PlayerInput : MonoBehaviour
         ThrowHeld = throwNow;
         ShieldHeld = shieldNow;
         if (JumpHeld && !prevJump) jumpPressedTime = Time.time;
-        if (attack) attackPressedTime = Time.time;
+        if (attack) { attackPressedTime = Time.time; AttackPressed = true; }
         if (ThrowHeld && !prevThrow) ThrowPressed = true;
         if (ShieldHeld && !prevShield) ParryPressed = true;
         if (pull) PullPressed = true;
@@ -154,7 +156,7 @@ public class PlayerInput : MonoBehaviour
     /// <summary>FixedUpdate가 끝날 때: 한 번 누름을 끈다.</summary>
     public void ConsumeLatches()
     {
-        ThrowPressed = PullPressed = DashPressed = SlamPressed = ParryPressed = SwitchPressed = false;
+        ThrowPressed = PullPressed = DashPressed = SlamPressed = ParryPressed = SwitchPressed = AttackPressed = false;
     }
 
     void UpdateMouseAimPoint(Mouse mouse)

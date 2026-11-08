@@ -1,6 +1,6 @@
 ﻿using UnityEngine;
 
-public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pull, AxeDash, WallStick, WallExit, LedgeClimb, Slam }
+public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pull, AxeDash, WallStick, WallExit, LedgeClimb, Slam, Sealed }
 
 /// <summary>
 /// 중갑 기사의 중심: 상태 머신과 기능 컴포넌트 연결, 행동 시작 판단, 리스폰.
@@ -8,13 +8,14 @@ public enum PlayerState { Idle, Move, Charge, SuperJumpCharge, Attack, Throw, Pu
 /// - PlayerInput: 입력 / PlayerMotor: 이동, 점프, 착지 / PlayerPlow: 돌진에 휘말린 적
 /// - PlayerCharge: 관성 돌진 / PlayerMelee: 평타 / PlayerSlam: 내려찍기, 착지 충격파
 /// - PlayerAxeSkills: 도끼 던지기, E 발판 오르기, Q 도끼 돌진 / PlayerWallStick: 벽 박힘, 가장자리 잡기
-/// - PlayerShield: 대방패 / PlayerView: 외형
+/// - PlayerShield: 대방패 / PlayerView: 외형 / DebuffManager: 봉인 디버프와 게임오버
 /// 행동 제한(방패 가드, 디버프)은 Modifiers(IPlayerModifier)로 건다.
 /// </summary>
 [RequireComponent(typeof(Rigidbody2D), typeof(PlayerInput))]
 [RequireComponent(typeof(PlayerMotor), typeof(PlayerPlow), typeof(PlayerCharge))]
 [RequireComponent(typeof(PlayerMelee), typeof(PlayerSlam), typeof(PlayerAxeSkills))]
 [RequireComponent(typeof(PlayerWallStick), typeof(PlayerShield), typeof(PlayerView))]
+[RequireComponent(typeof(DebuffManager))]
 public class PlayerController : MonoBehaviour
 {
     /// <summary>지금 씬의 주인공 (적 AI 등이 매번 찾지 않도록).</summary>
@@ -46,9 +47,11 @@ public class PlayerController : MonoBehaviour
     public PlayerWallStick WallStick { get; private set; }
     public PlayerShield Shield { get; private set; }
     public PlayerView View { get; private set; }
+    public DebuffManager Debuffs { get; private set; }
     public Rigidbody2D Rb { get; private set; }
     public Collider2D Col { get; private set; }
     public PlayerModifiers Modifiers { get; } = new();
+    public PlayerEquipment Equipment { get; } = new();
 
     public LayerMask EnemyMask => hittableMask & ~groundMask;
     public bool Grounded => Motor.Grounded;
@@ -69,6 +72,7 @@ public class PlayerController : MonoBehaviour
         WallStick = GetComponent<PlayerWallStick>();
         Shield = GetComponent<PlayerShield>();
         View = GetComponent<PlayerView>();
+        Debuffs = GetComponent<DebuffManager>();
         Rb = GetComponent<Rigidbody2D>();
         Col = GetComponent<Collider2D>();
         respawnPoint = transform.position;
@@ -127,7 +131,9 @@ public class PlayerController : MonoBehaviour
             case PlayerState.WallExit: WallStick.ExitTick(dt); break;
             case PlayerState.LedgeClimb: WallStick.ClimbTick(dt); break;
             case PlayerState.Slam: Slam.Tick(dt); break;
+            case PlayerState.Sealed: Rb.linearVelocity = Vector2.zero; break;
         }
+        Debuffs.FixedTick(dt); // 족쇄 사슬 당김, 몸부림 등 (이동이 끝난 뒤)
 
         Input.ConsumeLatches();
         Plow.AfterStep(State);
@@ -169,6 +175,7 @@ public class PlayerController : MonoBehaviour
 
     void Respawn()
     {
+        if (State == PlayerState.Sealed) return; // 봉인되면 DebuffManager가 필드를 다시 시작한다
         if (Rb.bodyType != RigidbodyType2D.Dynamic) Rb.bodyType = RigidbodyType2D.Dynamic;
         View.SetBehindWall(false);
         transform.position = respawnPoint;
@@ -177,6 +184,8 @@ public class PlayerController : MonoBehaviour
         SetState(PlayerState.Idle);
         Plow.ResetAll();
         Shield.ResetState();
+        Debuffs.ClearAll();
+        Equipment.Reset();
         if (axe.State != AxeState.Held) axe.Recall();
     }
 

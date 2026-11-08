@@ -43,7 +43,9 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
     /// <summary>전환 진행도 (0~1).</summary>
     public float SwitchProgress => Switching ? 1f - switchTimer / shieldSwitchTime : 0f;
     /// <summary>손에 든 방패로 가드 중 (서 있거나 걷는 동안만).</summary>
-    public bool Guarding => In.ShieldHeld && shieldPosition == ShieldPosition.Hand && !Switching && P.InControl;
+    public bool Guarding => HasShield && In.ShieldHeld && shieldPosition == ShieldPosition.Hand && !Switching && P.InControl;
+    /// <summary>방패를 빼앗기지 않았다 (약탈).</summary>
+    public bool HasShield => P.Equipment.HasShield;
     public bool ParryActive => parryTimer > 0f;
     public bool ParrySlashReady => parrySlashTimer > 0f;
     public bool JustParried => parryFlashTimer > 0f;
@@ -64,6 +66,7 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
     {
         // 전환 동작 동안은 무방비: 다른 행동을 시작하지 않는다 (이동, 점프는 된다. 패링은 Tick이 따로 받는다)
         if (Switching) return action != PlayerAction.Jump;
+        if (!HasShield && action == PlayerAction.ShieldSwitch) return true;
         // 가드 중에는 점프와 관성 돌진 불가 (좌클릭 공격은 된다)
         if (Guarding) return action == PlayerAction.Jump || action == PlayerAction.Charge;
         return false;
@@ -86,7 +89,7 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
         }
 
         // 우클릭을 누르는 순간 패링 판정: 손에 들었거나 전환 중일 때만 (등에 있으면 무반응)
-        if (In.ParryPressed && parryCooldown <= 0f && (shieldPosition == ShieldPosition.Hand || Switching))
+        if (In.ParryPressed && HasShield && parryCooldown <= 0f && (shieldPosition == ShieldPosition.Hand || Switching))
         {
             parryTimer = parryWindow;
             parrySucceeded = false;
@@ -146,7 +149,7 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
         // 가드(홀드): 정면 투사체 소멸, 근접 공격 방어. 막는 순간 잠깐 더 느려진다.
         // 등에 멘 방패: 뒤에서 오는 공격 자동 방어 (전환 중에는 무방비)
         bool guardFront = Guarding && fromFront;
-        bool guardBack = shieldPosition == ShieldPosition.Back && !Switching && !fromFront;
+        bool guardBack = HasShield && shieldPosition == ShieldPosition.Back && !Switching && !fromFront;
         if (guardFront || guardBack)
         {
             if (guardFront) guardHitTimer = guardHitSlowTime;
@@ -175,6 +178,7 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
             if (Phys.Overlaps[i].TryGetComponent(out Enemy e) && e.Alive) e.Stun(parryStunTime);
         Effects.CircleWave(center, parryShockwaveRadius, new Color(1f, 0.95f, 0.75f, 0.9f));
         parrySlashTimer = parrySlashReadyTime;
+        P.Debuffs.NotifyParryShockwave(); // 현상금 표식을 날려 버린다
         CameraRig.HitStop(0.1f);
         CameraRig.Shake(0.3f, 0.2f);
     }
@@ -190,7 +194,8 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
     /// <summary>도끼 공격의 데미지/범위: 등에 메면 양손(데미지 1.5배), 손에 들면 한 손(범위 조금 줄어듦).</summary>
     public void ModifyAxeAttack(ref int damage, ref Vector2 boxOffset, ref Vector2 boxSize)
     {
-        if (shieldPosition == ShieldPosition.Back && !Switching)
+        // 등에 멨거나 방패를 빼앗겼으면 도끼를 양손으로 잡는다
+        if (!HasShield || (shieldPosition == ShieldPosition.Back && !Switching))
             damage = Mathf.CeilToInt(damage * twoHandDamageScale);
         else if (shieldPosition == ShieldPosition.Hand)
         {

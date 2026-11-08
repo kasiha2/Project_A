@@ -103,7 +103,7 @@ public static class PrototypeSceneBuilder
 
         // ── 튜토리얼 필드 (기본 코스와 멀리 떨어진 곳, 숫자 키로 순간이동) ──
         var fields = new GameObject("TutorialFields").transform;
-        var spawns = new Transform[7];
+        var spawns = new Transform[8];
         spawns[0] = Spawn(fields, "Spawn_0 (기본 코스)", new Vector2(0f, 0f));
 
         // 1번: 긴 평지. 왼쪽 부서지지 않는 벽, 오른쪽 부서지는 벽과 그 너머 절벽
@@ -153,6 +153,9 @@ public static class PrototypeSceneBuilder
 
         // 6번: 방패 시험장. 앞에 근접 적 2, 멀리 투사체 적 1, 뒤에 투사체 적 1 (등 방패 자동 방어 시험)
         BuildField6(fields, spawns);
+
+        // 7번: 디버프 시험장. 족쇄 / 무장 봉쇄 / 중압 / 현상금 표식 / 연막(실명)을 거는 적과 약탈 도둑
+        BuildField7(fields, spawns);
 
         var fieldEnemies = new GameObject("FieldEnemies").transform;
         foreach (var p in new[]
@@ -384,10 +387,12 @@ public static class PrototypeSceneBuilder
         return axe;
     }
 
-    static GameObject CreateEnemy(Transform parent, Vector2 center)
+    static GameObject CreateEnemy(Transform parent, Vector2 center) => CreateEnemy(parent, center, new Vector2(0.8f, 1.6f), EnemyColor, "Enemy");
+
+    static GameObject CreateEnemy(Transform parent, Vector2 center, Vector2 size, Color color, string name)
     {
-        var go = new GameObject("Enemy") { layer = EnemyLayer };
-        go.transform.SetParent(parent);
+        var go = new GameObject(name) { layer = EnemyLayer };
+        if (parent) go.transform.SetParent(parent);
         go.transform.position = center;
 
         var rb = go.AddComponent<Rigidbody2D>();
@@ -398,13 +403,113 @@ public static class PrototypeSceneBuilder
         rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
 
         var box = go.AddComponent<BoxCollider2D>();
-        box.size = new Vector2(0.8f, 1.6f);
+        box.size = size;
         box.sharedMaterial = noFriction;
 
-        var body = Part(go.transform, "Body", Vector2.zero, new Vector2(0.8f, 1.6f), EnemyColor, 5);
+        var body = Part(go.transform, "Body", Vector2.zero, size, color, 5);
         go.AddComponent<Enemy>(); // EnemyMotor, EnemyHealth, EnemyView가 함께 붙는다
         go.GetComponent<EnemyView>().body = body;
         return go;
+    }
+
+    // ───────────────────────── 디버프 / 적 데이터 ─────────────────────────
+    const string DebuffDir = "Assets/Settings/Data/Debuffs";
+    const string GruntPrefabPath = "Assets/Prefabs/Grunt.prefab";
+
+    /// <summary>디버프 정의 에셋. 이미 있으면 그대로 쓴다 (조정한 수치를 덮어쓰지 않는다). 새로 만들 때만 configure.</summary>
+    static T EnsureDebuff<T>(string name, System.Action<T> configure) where T : DebuffDef
+    {
+        string path = $"{DebuffDir}/{name}.asset";
+        var def = AssetDatabase.LoadAssetAtPath<T>(path);
+        if (def) return def;
+        Directory.CreateDirectory(DebuffDir);
+        def = ScriptableObject.CreateInstance<T>();
+        configure(def);
+        AssetDatabase.CreateAsset(def, path);
+        AssetDatabase.SaveAssets();
+        return def;
+    }
+
+    /// <summary>현상금 표식으로 추가 스폰되는 잡몹 프리팹: 골반 높이, 도끼 한 방, 달려들어 내려친다, 다시 나타나지 않는다.</summary>
+    static GameObject EnsureGruntPrefab()
+    {
+        var go = CreateEnemy(null, Vector2.zero, new Vector2(0.65f, 1.0f), new Color(0.8f, 0.42f, 0.3f), "Grunt");
+        go.GetComponent<EnemyHealth>().maxHp = 1;
+        go.GetComponent<EnemyHealth>().respawns = false;
+        var atk = go.AddComponent<EnemyAttacker>();
+        atk.kind = EnemyAttacker.Kind.Melee;
+        atk.range = 1.3f;
+        atk.meleeReach = 1.6f;
+        atk.telegraphTime = 0.5f;
+        atk.cooldown = 1.6f;
+        go.AddComponent<EnemyChaser>();
+        Directory.CreateDirectory(Path.GetDirectoryName(GruntPrefabPath));
+        var prefab = PrefabUtility.SaveAsPrefabAsset(go, GruntPrefabPath);
+        Object.DestroyImmediate(go);
+        return prefab;
+    }
+
+    /// <summary>
+    /// 7번 필드: 디버프 시험장 (x 800~850, 바닥 위 0). 오른쪽 끝(x 850)은 넘을 수 없는 높은 벽: 약탈 도둑의 막다른 길.
+    /// 디버프를 거는 원거리 적은 사거리 7 안에 들어오면 공격한다(왼쪽부터 족쇄, 무장 봉쇄, 중압, 현상금 표식, 연막).
+    /// </summary>
+    static void BuildField7(Transform fields, Transform[] spawns)
+    {
+        var shackle = EnsureDebuff<ShackleDef>("Shackle", d => { d.displayName = "족쇄"; d.part = BodyPart.Feet; d.restrictsMovement = true; d.maxStacks = 3; });
+        var bind = EnsureDebuff<BindDef>("Bind", d => { d.displayName = "무장 봉쇄"; d.part = BodyPart.Torso; });
+        var weight = EnsureDebuff<WeightDef>("Weight", d => { d.displayName = "중압"; d.part = BodyPart.Back; d.restrictsMovement = true; });
+        var bounty = EnsureDebuff<BountyDef>("Bounty", d => { d.displayName = "현상금 표식"; d.part = BodyPart.Head; });
+        var blind = EnsureDebuff<BlindDef>("Blind", d => { d.displayName = "실명"; d.part = BodyPart.Sight; });
+        var loot = EnsureDebuff<LootDef>("Loot", d => { d.displayName = "약탈"; d.part = BodyPart.Gear; d.maxStacks = 2; });
+        bounty.gruntPrefab = EnsureGruntPrefab();
+        EditorUtility.SetDirty(bounty);
+        AssetDatabase.SaveAssets();
+
+        var f7 = new GameObject("Field7 (디버프 시험장)").transform;
+        f7.SetParent(fields);
+        Block(f7, "F7_Ground", new Vector2(825f, -1f), new Vector2(50f, 2f), GroundColor);          // x 800~850
+        Block(f7, "F7_Wall_Left", new Vector2(799.5f, 4f), new Vector2(1f, 10f), WallColor);
+        Block(f7, "F7_DeadEndWall", new Vector2(850.5f, 2f), new Vector2(1f, 4f), WallColor);      // 높이 4: 도둑이 못 넘는다
+        Block(f7, "F7_Ground_Beyond", new Vector2(860.5f, -1f), new Vector2(19f, 2f), GroundColor); // 벽 너머 (도끼로 넘어가는 곳)
+        Block(f7, "F7_Wall_Right", new Vector2(870.5f, 4f), new Vector2(1f, 10f), WallColor);
+
+        var enemies = new GameObject("F7_Enemies").transform;
+        enemies.SetParent(f7);
+        // 엘리트 크기: 주인공 어깨 높이
+        Vector2 eliteSize = new(0.75f, 1.45f);
+        (float x, DebuffDef def, Color c, string name)[] casters =
+        {
+            (809f, shackle, new Color(0.9f, 0.2f, 0.25f), "Caster_Shackle"),
+            (815f, bind, new Color(0.7f, 0.35f, 1f), "Caster_Bind"),
+            (821f, weight, new Color(0.55f, 0.5f, 0.45f), "Caster_Weight"),
+            (827f, bounty, new Color(0.95f, 0.4f, 0.1f), "Caster_Bounty"),
+            (833f, blind, new Color(0.25f, 0.25f, 0.28f), "Caster_Smoke"),
+        };
+        foreach (var (x, def, c, name) in casters)
+        {
+            var go = CreateEnemy(enemies, new Vector2(x, 0.75f), eliteSize, Color.Lerp(EnemyColor, c, 0.6f), name);
+            var a = go.AddComponent<EnemyAttacker>();
+            a.kind = EnemyAttacker.Kind.Ranged;
+            a.range = 7f;
+            a.verticalRange = 4f;
+            a.telegraphTime = 0.8f;
+            a.cooldown = 3.5f;
+            a.projectileSpeed = 8f;
+            a.projectileColor = c;
+            a.payload = def;
+        }
+        var thief = CreateEnemy(enemies, new Vector2(842f, 0.75f), eliteSize, new Color(0.85f, 0.7f, 0.25f), "Thief");
+        thief.GetComponent<EnemyHealth>().maxHp = 4;
+        var ta = thief.AddComponent<EnemyAttacker>();
+        ta.kind = EnemyAttacker.Kind.Melee;
+        ta.range = 1.4f;
+        ta.meleeReach = 1.8f;
+        ta.telegraphTime = 0.45f;
+        ta.cooldown = 1.2f;
+        ta.payload = loot;
+        thief.AddComponent<EnemyThief>().smokeDef = blind;
+
+        spawns[7] = Spawn(fields, "Spawn_7", new Vector2(803f, 0f));
     }
 
     // ───────────────────────── Assets / Settings ─────────────────────────

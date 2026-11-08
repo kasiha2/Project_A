@@ -45,6 +45,7 @@ public class PlayerSlam : PlayerAbility
         if (State == PlayerState.Slam)
         {
             Shockwave(slamShockwaveRadius + slamRadiusPerHeight * dropHeight, HitType.Slam, dropHeight);
+            P.Debuffs.NotifySlam(dropHeight); // 실명: 연기를 흩어 낸다
             landed = true;
             StateTime = 0f;
         }

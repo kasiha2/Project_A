@@ -9,4 +9,5 @@ public struct EnemyAttack
     public bool projectile;
     public Enemy source;          // 공격한 적 (없을 수 있다)
     public Projectile proj;       // 투사체 공격이면 그 투사체
+    public DebuffDef payload;     // 맞으면(피격) 붙는 디버프 (없을 수 있다)
 }

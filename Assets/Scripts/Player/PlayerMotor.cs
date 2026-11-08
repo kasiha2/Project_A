@@ -115,12 +115,12 @@ public class PlayerMotor : PlayerAbility
 
         In.ConsumeJump();
         bool standing = Grounded && Mathf.Abs(In.Move) < 0.01f && Mathf.Abs(rb.linearVelocity.x) < 0.5f;
-        if (allowSuper && standing && In.JumpHeld)
+        if (allowSuper && standing && In.JumpHeld && P.Modifiers.Allows(PlayerAction.SuperJump))
         {
             P.SetState(PlayerState.SuperJumpCharge);
             return true;
         }
-        Launch(jumpVelocity);
+        Launch(jumpVelocity * Mathf.Sqrt(P.Modifiers.JumpScale)); // 높이 배율이므로 속도는 제곱근
         return true;
     }
 

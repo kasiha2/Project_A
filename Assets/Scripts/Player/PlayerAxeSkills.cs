@@ -312,6 +312,7 @@ public class PlayerAxeSkills : PlayerAbility
 
         axe.Catch();
         Motor.ResetAirTracking();
+        P.Debuffs.NotifyAxeDashImpact(); // 중압: 돌판이 깨진다
 
         if (breaks)
         {

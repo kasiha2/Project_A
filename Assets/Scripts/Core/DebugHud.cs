@@ -73,7 +73,7 @@ public class DebugHud : MonoBehaviour
             "Q  박힌 도끼로 돌진: 적을 모아 벽에 압사, 도끼 자동 회수\n" +
             "   관절이 있으면 첫 관절까지 날아가고, 위쪽 모서리면 가장자리를 잡고 올라간다\n" +
             "벽에 박혔을 때: 꼭대기가 손에 닿으면 벽 쪽 키 / W / Space로 올라가기, 반대 키로 빠져나오기\n" +
-            "1 ~ 4  튜토리얼 필드,  5  종합 코스,  6  방패 시험장,  0  기본 코스 (누르면 그 필드를 처음부터)\n" +
+            "1 ~ 4  튜토리얼 필드,  5  종합 코스,  6  방패 시험장,  7  디버프 시험장,  0  기본 코스 (누르면 그 필드를 처음부터)\n" +
             "F1  도움말 끄기\n\n";
 
     void OnGUI()
@@ -92,6 +92,12 @@ public class DebugHud : MonoBehaviour
         if (shield.ParryActive) sb.Append("  [패링]"); else if (shield.Guarding) sb.Append("  [가드]");
         if (shield.ParrySlashReady) sb.Append("  패링 베기 준비");
         sb.Append("   피격: ").Append(shield.HitsTaken).Append('\n');
+        var debuffs = player.Debuffs;
+        sb.Append("Debuff: ");
+        if (debuffs.Count == 0) sb.Append('-');
+        for (int i = 0; i < debuffs.Count; i++) sb.Append(i > 0 ? ", " : "").Append(debuffs.Active[i].Def.displayName);
+        if (debuffs.Count > 0) sb.Append("   (봉인까지 ").Append(debuffs.StepsToSeal).Append(')');
+        sb.Append('\n');
         sb.Append("Charge: ").Append(Mathf.RoundToInt(player.Charge.ChargeLevel * 100f)).Append("%   Super Jump: ")
           .Append(Mathf.RoundToInt(player.Motor.SuperJumpLevel * 100f)).Append("%   Axe: ").Append(player.axe.State);
         sb.Append(Field5Hint(player.transform.position.x));

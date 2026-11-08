@@ -50,10 +50,14 @@ public class Enemy : MonoBehaviour, IHittable
         telegraph = 0f;
     }
 
+    /// <summary>주인공의 공격에 맞을 때마다 (도둑이 도끼에 맞아 넘어지는 등).</summary>
+    public event System.Action<HitInfo> Hit;
+
     /// <summary>주인공의 평타, 도끼, 충격파 등: 데미지를 받고 넉백으로 날아간다.</summary>
     public void TakeHit(HitInfo hit)
     {
         if (!Health.IsLiving) return;
+        Hit?.Invoke(hit);
         Health.ApplyDamage(hit.damage);
         Motor.Knock(hit.knockback, hitStunTime);
         View.Flash();

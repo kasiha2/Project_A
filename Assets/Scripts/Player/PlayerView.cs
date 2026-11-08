@@ -19,6 +19,8 @@ public class PlayerView : PlayerAbility
     static readonly Vector3 ShieldGuardPos = new(0.68f, 1.0f, 0f), ShieldTopPos = new(0.05f, 1.9f, 0f);
 
     Color baseColor;
+    /// <summary>몸이 숙여지는 정도 (외형 세로 배율, 중압 등이 곱한다).</summary>
+    [System.NonSerialized] public float posture = 1f;
     readonly List<SpriteRenderer> aimDots = new();
     Transform shieldPart;
     SpriteRenderer shieldRenderer;
@@ -66,7 +68,7 @@ public class PlayerView : PlayerAbility
             return;
         }
         // 슈퍼 점프를 모으는 동안 웅크린다
-        float squash = state == PlayerState.SuperJumpCharge ? 1f - 0.25f * Motor.SuperJumpT : 1f;
+        float squash = (state == PlayerState.SuperJumpCharge ? 1f - 0.25f * Motor.SuperJumpT : 1f) * posture;
         visual.localScale = new Vector3(Facing, squash, 1f);
         visual.localPosition = Vector3.zero;
     }
@@ -111,6 +113,7 @@ public class PlayerView : PlayerAbility
         shieldPart.localPosition = pos;
         shieldPart.localScale = scale;
         shieldRenderer.sortingOrder = (front ? shieldBackOrder + 3 : shieldBackOrder) - (behindWall ? 20 : 0);
+        shieldRenderer.enabled = shield.HasShield; // 약탈당하면 방패가 없다
         shieldRenderer.color = shield.JustParried ? Color.white : shield.ParryActive ? shieldParryColor : shieldColor;
     }
 

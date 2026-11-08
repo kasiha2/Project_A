@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 시험용 필드 이동. 숫자 1~5 = 튜토리얼 필드 (5 = 종합 코스), 6 = 방패 시험장, 0 = 기본 코스.
+/// 시험용 필드 이동. 숫자 1~5 = 튜토리얼 필드 (5 = 종합 코스), 6 = 방패 시험장, 7 = 디버프 시험장, 0 = 기본 코스.
 /// 숫자 키를 누르면 씬을 다시 불러와 모든 필드를 초기화한 뒤 그 필드에서 시작한다.
 /// R로 재시작해도 마지막으로 이동한 필드에서 다시 시작한다.
 /// </summary>
@@ -13,6 +13,16 @@ public class FieldTeleporter : MonoBehaviour
     public Transform[] spawns;
 
     static int lastField = -1; // 씬을 다시 불러와도 유지
+    static FieldTeleporter instance;
+
+    void Awake() => instance = this;
+
+    /// <summary>지금 필드를 처음부터 다시 시작한다 (봉인 뒤 등).</summary>
+    public static void RestartCurrent()
+    {
+        if (instance && lastField >= 0) instance.SwitchField(lastField);
+        else UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
+    }
 
     void Start()
     {
@@ -30,6 +40,7 @@ public class FieldTeleporter : MonoBehaviour
         if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) SwitchField(4);
         if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) SwitchField(5);
         if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) SwitchField(6);
+        if (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame) SwitchField(7);
     }
 
     /// <summary>

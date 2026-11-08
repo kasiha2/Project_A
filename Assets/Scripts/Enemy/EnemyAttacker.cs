@@ -25,6 +25,17 @@ public class EnemyAttacker : MonoBehaviour
     [Header("Ranged")]
     public float projectileSpeed = 9f;
     public int reflectedDamage = 3;
+    public Color projectileColor = new(0.95f, 0.45f, 0.95f);
+
+    [Header("Debuff")]
+    [Tooltip("이 공격에 맞으면(피격) 붙는 디버프. 비우면 디버프 없음")]
+    public DebuffDef payload;
+
+    /// <summary>원거리 공격 속도 배율 (현상금 표식이 붙으면 빨라진다).</summary>
+    public static float RangedTempo = 1f;
+
+    /// <summary>공격 예고 중 (EnemyChaser 등이 그동안 멈춘다).</summary>
+    public bool Winding => winding;
 
     Enemy self;
     float timer;
@@ -53,7 +64,7 @@ public class EnemyAttacker : MonoBehaviour
         Vector2 to = (Vector2)player.Col.bounds.center - me;
         bool inRange = Mathf.Abs(to.x) <= range && Mathf.Abs(to.y) <= verticalRange;
 
-        timer -= Time.deltaTime;
+        timer -= Time.deltaTime * (kind == Kind.Ranged ? RangedTempo : 1f);
         if (!winding)
         {
             self.telegraph = 0f;
@@ -78,11 +89,11 @@ public class EnemyAttacker : MonoBehaviour
             Vector2 strikePoint = me + new Vector2(Mathf.Sign(to.x) * 0.9f, 0.2f);
             Effects.Flash(strikePoint, new Vector2(1.4f, 1.2f), new Color(1f, 0.4f, 0.3f, 0.5f), 0.08f);
             if (Mathf.Abs(to.x) <= meleeReach && Mathf.Abs(to.y) <= verticalRange)
-                player.Shield.ReceiveAttack(new EnemyAttack { origin = me, projectile = false, source = self });
+                player.Shield.ReceiveAttack(new EnemyAttack { origin = me, projectile = false, source = self, payload = payload });
         }
         else
         {
-            Projectile.Fire(me, to.normalized * projectileSpeed, self, reflectedDamage);
+            Projectile.Fire(me, to.normalized * projectileSpeed, self, reflectedDamage, payload, projectileColor);
         }
     }
 }
