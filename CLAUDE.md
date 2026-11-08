@@ -206,7 +206,16 @@ Unity 2D 액션 플랫포머. 기말 프로젝트(개인 참여)로 제작하며
   3) 높은 벽(높이 5): 도끼를 넘겨 조종 → 관절 → Q 가장자리 잡기 4) 구덩이: 절벽에 도끼 → E
   5) 약한 바닥(슈퍼 점프 + 내려찍기) → 아래 방 적 3 → 부서지는 벽에 Q 6) 2층: 도끼 조종, 관절 + 가장자리 잡기 7) 아레나: 적 4 + 끝 벽
 
-롤백 태그: `pre-mouse-aim`(마우스 조준 전), `pre-chain-joints`(관절 사슬 / 가장자리 잡기 / 도끼 조종 / 사슬 당기기 전)
+- 6: 방패 시험장. 앞에 근접 적 2, 멀리 투사체 적 1, 뒤에 투사체 적 1(등 방패 시험)
+
+롤백 태그: `pre-mouse-aim`(마우스 조준 전), `pre-chain-joints`(관절 사슬 / 가장자리 잡기 / 도끼 조종 / 사슬 당기기 전), `pre-refactor`(구조 개편 전 백업, 브랜치 `backup/pre-refactor`도 같은 지점)
+
+## 자동 테스트 (회귀 방지)
+
+- `Assets/Tests`(어셈블리 `Anathema.Tests`)의 PlayMode 테스트. 프로토타입 씬을 불러와 자동 입력(`PlayerController.scripted`)으로 돌진 압사, 부서지는 벽, 도끼 조종과 관절, 방패를 시험한다(약 40초).
+- 기능을 고치거나 구조를 바꾼 뒤에는 반드시 돌려서 모두 통과하는지 확인한다. 동작을 일부러 바꿨다면 테스트도 같이 고친다.
+- 실행: Window > General > Test Runner > PlayMode > Run All. MCP로 연달아 돌리면 테스트가 0개로 잡힐 때가 있는데, 스크립트 새로고침(컴파일) 뒤 다시 돌리면 된다.
+- 어셈블리: 게임 코드 `Anathema`(Assets/Scripts), 에디터 코드 `Anathema.Editor`(Assets/Editor), 테스트 `Anathema.Tests`.
 
 ## 일정
 

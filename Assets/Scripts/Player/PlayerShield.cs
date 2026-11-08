@@ -120,6 +120,16 @@ public partial class PlayerController
     /// </summary>
     public DefenseResult ReceiveAttack(EnemyAttack atk)
     {
+        var result = ResolveAttack(atk);
+        Defended?.Invoke(atk, result);
+        return result;
+    }
+
+    /// <summary>적의 공격을 판정할 때마다 (피격 / 가드 / 패링). 디버프 시스템과 테스트가 구독한다.</summary>
+    public event System.Action<EnemyAttack, DefenseResult> Defended;
+
+    DefenseResult ResolveAttack(EnemyAttack atk)
+    {
         Vector2 center = col.bounds.center;
         float dx = atk.origin.x - center.x;
         bool fromFront = Mathf.Abs(dx) < 0.1f || (int)Mathf.Sign(dx) == Facing;
