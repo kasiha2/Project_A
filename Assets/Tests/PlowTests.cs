@@ -10,12 +10,12 @@ public class PlowTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Charge_IntoSolidWall_CrushesAllEnemies()
     {
-        // 3번 필드: 왼쪽 부서지지 않는 벽(x 300) 앞 적 3
-        var es = EnemiesBetween(303f, 314f);
+        // 2번 필드: 낮은 벽(x 238) 앞 적 3. 가벽(224) 너머에서 출발
+        var es = EnemiesBetween(232f, 238f);
         Assert.AreEqual(3, es.Length);
-        yield return TeleportAndSettle(new Vector2(320f, 0f));
+        yield return TeleportAndSettle(new Vector2(226f, 0f));
         var watch = new DeathWatch(es);
-        var s = Input(-1f); s.charge = true;
+        var s = Input(1f); s.charge = true;
         yield return Hold(3.5f, s, watch.Tick);
         Assert.AreEqual(3, watch.DeadCount, "벽에 몰린 적 3명이 모두 압사해야 한다");
     }
@@ -23,13 +23,13 @@ public class PlowTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Charge_IntoBreakableWall_BreaksItAndLaunchesEnemiesAhead()
     {
-        // 5번 필드 부서지는 벽(x 520) 바로 앞에 적 3을 세워 두고 관성 돌진
-        var es = EnemiesBetween(525f, 535f);
+        // 2번 필드 가벽(x 224) 바로 앞에 적 3을 세워 두고 관성 돌진
+        var es = EnemiesBetween(209f, 217f);
         Assert.AreEqual(3, es.Length);
-        float[] xs = { 514.5f, 516.1f, 517.7f };
+        float[] xs = { 218.5f, 220.1f, 221.7f };
         for (int i = 0; i < 3; i++) Place(es[i], new Vector2(xs[i], 0.8f));
-        yield return TeleportAndSettle(new Vector2(506f, 0f), 0.5f);
-        var wall = FindInScene("F5_Breakable_1");
+        yield return TeleportAndSettle(new Vector2(210f, 0f), 0.5f);
+        var wall = FindInScene("F2_Barricade");
 
         bool fellBehind = false;
         var watch = new DeathWatch(es);
@@ -45,20 +45,20 @@ public class PlowTests : GameplayTestBase
         Assert.IsFalse(wall.activeSelf, "벽이 부서져야 한다");
         Assert.IsFalse(fellBehind, "적이 플레이어 몸 뒤로 밀려나면 안 된다");
         Assert.AreEqual(0, watch.DeadCount, "관성 돌진은 부서지는 벽 앞에서 압사하지 않고 날린다");
-        Assert.IsTrue(es.All(e => e.transform.position.x > 520f), "적은 벽 너머로 밀려 나가야 한다");
+        Assert.IsTrue(es.All(e => e.transform.position.x > 224f), "적은 벽 너머로 밀려 나가야 한다");
     }
 
     [UnityTest]
     public IEnumerator AxeDash_IntoBreakableWall_CrushesEnemiesWithTheWall()
     {
-        // 5번 필드 아래 방: 적 3 → 부서지는 벽(x 576)
-        yield return TeleportAndSettle(new Vector2(564f, -3f), 0.6f);
-        var es = EnemiesBetween(566f, 576f);
+        // 3번 필드 절벽 위: 적 3 → 가벽(x 339)
+        yield return TeleportAndSettle(new Vector2(329f, 1.8f), 0.6f);
+        var es = EnemiesBetween(332f, 337f);
         Assert.AreEqual(3, es.Length);
-        var wall = FindInScene("F5_Breakable_Room");
-        Vector2 aim = new(585f, player.hand.position.y);
+        var wall = FindInScene("F3_Barricade");
+        Vector2 aim = new(348f, player.hand.position.y);
         yield return ThrowUntilStuck(() => aim);
-        Assert.AreEqual("F5_Breakable_Room", axe.StuckCollider.name);
+        Assert.AreEqual("F3_Barricade", axe.StuckCollider.name);
 
         var watch = new DeathWatch(es);
         var q = Input(); q.axeDash = true;
@@ -67,6 +67,6 @@ public class PlowTests : GameplayTestBase
 
         Assert.IsFalse(wall.activeSelf, "벽이 부서져야 한다");
         Assert.AreEqual(3, watch.DeadCount, "벽에 몰린 적은 벽과 함께 압사해야 한다");
-        Assert.Greater(player.transform.position.x, 577f, "벽을 부수고 관성으로 밀려 나가야 한다");
+        Assert.Greater(player.transform.position.x, 339.6f, "벽을 부수고 관성으로 밀려 나가야 한다");
     }
 }

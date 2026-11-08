@@ -4,7 +4,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-/// <summary>봉인 디버프: 효과와 해제 행동, 봉인(게임오버) 조합, 약탈 도둑. 7번 필드(디버프 시험장, x 800~850).</summary>
+/// <summary>봉인 디버프: 효과와 해제 행동, 봉인(게임오버) 조합, 약탈 도둑. 6번 필드(디버프, x 600~650).</summary>
 public class DebuffTests : GameplayTestBase
 {
     DebuffManager debuffs;
@@ -12,7 +12,7 @@ public class DebuffTests : GameplayTestBase
     static T Def<T>() where T : DebuffDef =>
         Object.FindObjectsByType<EnemyAttacker>().Select(a => a.payload).OfType<T>().First();
 
-    /// <summary>7번 필드로 옮기고, 시험장 적들이 끼어들지 않게 공격을 끈다.</summary>
+    /// <summary>시험 위치로 옮기고, 시험장 적들이 끼어들지 않게 공격을 끈다.</summary>
     IEnumerator Begin(Vector2 feet, bool keepThief = false)
     {
         debuffs = player.Debuffs;
@@ -34,7 +34,7 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Shackle_HoldsLikeRubberBand_AndMeleeOnTheChainCutsIt()
     {
-        yield return Begin(new Vector2(805f, 0f));
+        yield return Begin(new Vector2(605f, 0f));
         var def = Def<ShackleDef>();
         var shackle = (ShackleDebuff)debuffs.Apply(def, From(1)); // 오른쪽으로 날아온 구체: 오른쪽 땅에 박힌다
         Assert.Greater(shackle.Anchor.x, player.transform.position.x);
@@ -54,7 +54,7 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Shackle_ThrownAxeCutsIt()
     {
-        yield return Begin(new Vector2(805f, 0f));
+        yield return Begin(new Vector2(605f, 0f));
         var shackle = (ShackleDebuff)debuffs.Apply(Def<ShackleDef>(), From(1));
         yield return Hold(2f, Input(-1f));
         Vector2 target = shackle.Anchor + Vector2.up * 0.3f;
@@ -69,7 +69,7 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Bind_BlocksActions_AndMashingAttackBreaksIt()
     {
-        yield return Begin(new Vector2(805f, 0f));
+        yield return Begin(new Vector2(605f, 0f));
         var def = Def<BindDef>();
         debuffs.Apply(def, From(1));
 
@@ -96,7 +96,7 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Weight_LowersJumpAndBlocksCharge_AxeDashIntoWallBreaksIt()
     {
-        yield return Begin(new Vector2(804f, 0f));
+        yield return Begin(new Vector2(604f, 0f));
         debuffs.Apply(Def<WeightDef>(), From(1));
 
         var charge = Input(1f); charge.charge = true;
@@ -111,9 +111,9 @@ public class DebuffTests : GameplayTestBase
         yield return Hold(1f, Input(), () => apex = Mathf.Max(apex, player.transform.position.y));
         Assert.Less(apex - y0, 0.8f, "점프가 낮아져야 한다 (보통 약 1칸)");
 
-        // 왼쪽 벽(x 800)에 도끼를 박고 Q
+        // 왼쪽 벽(x 600)에 도끼를 박고 Q
         float handY = player.hand.position.y;
-        yield return ThrowUntilStuck(() => new Vector2(795f, handY));
+        yield return ThrowUntilStuck(() => new Vector2(595f, handY));
         var q = Input(); q.axeDash = true;
         yield return Tap(q);
         yield return Hold(0.8f, Input());
@@ -125,11 +125,11 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Bounty_SpawnsRushingGrunts_AndParryShockwaveClearsIt()
     {
-        // 3번 필드 오른쪽 빈 평지 (x 340~360): 스폰된 잡몹이 달려오는 길을 다른 적이 막지 않는다
-        yield return Begin(new Vector2(350f, 0f));
+        // 5번 필드 오른쪽 빈 평지 (x 560~580): 스폰된 잡몹이 달려오는 길을 다른 적이 막지 않는다
+        yield return Begin(new Vector2(570f, 0f));
         var bounty = (BountyDebuff)debuffs.Apply(Def<BountyDef>(), From(1));
         Assert.Greater(EnemyAttacker.RangedTempo, 1f, "원거리 적 공격이 빨라져야 한다");
-        yield return Hold(3f, Input(0f, new Vector2(330f, 1f)));
+        yield return Hold(3f, Input(0f, new Vector2(550f, 1f)));
         Assert.Greater(bounty.SpawnedAlive, 0, "잡몹이 추가로 스폰되어야 한다");
 
         // 방패를 손에 들고, 달려든 잡몹의 내려치기를 패링
@@ -155,7 +155,7 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Blind_DarkensView_AndHighSlamClearsIt()
     {
-        yield return Begin(new Vector2(805f, 0f));
+        yield return Begin(new Vector2(605f, 0f));
         debuffs.Apply(Def<BlindDef>(), From(1));
         Assert.IsTrue(DarknessOverlay.Visible);
 
@@ -172,8 +172,8 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Blind_KillingTheSmokerClearsIt()
     {
-        yield return Begin(new Vector2(805f, 0f));
-        var smoker = EnemiesBetween(832f, 834f).Single();
+        yield return Begin(new Vector2(605f, 0f));
+        var smoker = EnemiesBetween(632f, 634f).Single();
         debuffs.Apply(Def<BlindDef>(), From(1, smoker));
         yield return Hold(0.3f, Input());
         smoker.Crush(1);
@@ -186,7 +186,7 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Seal_WholeBodyBound()
     {
-        yield return Begin(new Vector2(805f, 0f));
+        yield return Begin(new Vector2(605f, 0f));
         debuffs.Apply(Def<ShackleDef>(), From(1));
         debuffs.Apply(Def<BindDef>(), From(1));
         Assert.AreEqual(1, debuffs.StepsToSeal);
@@ -200,7 +200,7 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Seal_ThreeMovementRestrictions()
     {
-        yield return Begin(new Vector2(805f, 0f));
+        yield return Begin(new Vector2(605f, 0f));
         var shackle = Def<ShackleDef>();
         debuffs.Apply(shackle, From(1));
         debuffs.Apply(shackle, From(-1));
@@ -214,8 +214,8 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Seal_FiveOfAnyKind()
     {
-        yield return Begin(new Vector2(805f, 0f));
-        var smoker = EnemiesBetween(832f, 834f).Single();
+        yield return Begin(new Vector2(605f, 0f));
+        var smoker = EnemiesBetween(632f, 634f).Single();
         debuffs.Apply(Def<ShackleDef>(), From(1));
         debuffs.Apply(Def<BindDef>(), From(1));
         debuffs.Apply(Def<BountyDef>(), From(1));
@@ -232,8 +232,8 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Loot_ThiefStealsAxe_FistsUntilTheBundleIsRecovered()
     {
-        yield return Begin(new Vector2(838f, 0f));
-        var thiefEnemy = EnemiesBetween(841f, 843f).Single();
+        yield return Begin(new Vector2(638f, 0f));
+        var thiefEnemy = EnemiesBetween(641f, 643f).Single();
         var thief = thiefEnemy.GetComponent<EnemyThief>();
         var loot = (LootDebuff)debuffs.Apply(Def<LootDef>(), From(1, thiefEnemy));
         Assert.AreEqual(Gear.Axe, loot.Stolen);
@@ -254,8 +254,8 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Loot_BundlePickupReturnsGear()
     {
-        yield return Begin(new Vector2(838f, 0f));
-        var thiefEnemy = EnemiesBetween(841f, 843f).Single();
+        yield return Begin(new Vector2(638f, 0f));
+        var thiefEnemy = EnemiesBetween(641f, 643f).Single();
         debuffs.Apply(Def<LootDef>(), From(1, thiefEnemy));
         thiefEnemy.Crush(1);
         yield return Hold(0.2f, Input());
@@ -277,14 +277,14 @@ public class DebuffTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Thief_FleesThenCowersAtTheDeadEnd()
     {
-        yield return Begin(new Vector2(836f, 0f));
-        var thiefEnemy = EnemiesBetween(841f, 843f).Single();
+        yield return Begin(new Vector2(636f, 0f));
+        var thiefEnemy = EnemiesBetween(641f, 643f).Single();
         var thief = thiefEnemy.GetComponent<EnemyThief>();
         debuffs.Apply(Def<LootDef>(), From(1, thiefEnemy));
 
         bool fled = false;
         float t = 0f;
-        // 도둑 쪽으로 걸어가며 몰아붙인다 (오른쪽 끝 x 850은 넘을 수 없는 벽)
+        // 도둑 쪽으로 걸어가며 몰아붙인다 (오른쪽 끝 x 650은 넘을 수 없는 벽)
         while (t < 4f && thief.Current != EnemyThief.Mode.Cornered) // 도망 속도(5.2)면 2초 남짓에 벽까지 간다
         {
             fled |= thief.Current == EnemyThief.Mode.Fleeing;
@@ -294,6 +294,6 @@ public class DebuffTests : GameplayTestBase
         }
         Assert.IsTrue(fled, "가까이 가면 도망쳐야 한다");
         Assert.AreEqual(EnemyThief.Mode.Cornered, thief.Current, "넘을 수 없는 벽 앞에서는 궁지에 몰려야 한다");
-        Assert.Less(thiefEnemy.transform.position.x, 850f, "벽을 넘어가면 안 된다");
+        Assert.Less(thiefEnemy.transform.position.x, 650f, "벽을 넘어가면 안 된다");
     }
 }

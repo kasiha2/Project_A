@@ -10,8 +10,8 @@ public class AxeTests : GameplayTestBase
     [UnityTest]
     public IEnumerator FloorStuckAxe_IgnoresPullAndDash()
     {
-        yield return TeleportAndSettle(new Vector2(512f, 0f), 0.5f);
-        yield return ThrowUntilStuck(() => new Vector2(515f, -1f));
+        yield return TeleportAndSettle(new Vector2(112f, 0f), 0.5f);
+        yield return ThrowUntilStuck(() => new Vector2(115f, -1f));
         Assert.Greater(axe.StuckNormal.y, 0.5f, "바닥에 박혀야 한다");
 
         var e = Input(); e.pull = true;
@@ -29,8 +29,8 @@ public class AxeTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Steering_DoesNotOrbitAFixedCursor()
     {
-        yield return TeleportAndSettle(new Vector2(530f, 0f), 0.5f);
-        Vector2 cursor = new(533f, 3f);
+        yield return TeleportAndSettle(new Vector2(204f, 0f), 0.5f);
+        Vector2 cursor = new(207f, 3f);
         float turned = 0f;
         Vector2 prevPos = axe.transform.position, prevDir = Vector2.zero;
         var s = new PlayerInput.ScriptedInput { aimHeld = true, throwHeld = true, aimPoint = cursor };
@@ -51,31 +51,31 @@ public class AxeTests : GameplayTestBase
     [UnityTest]
     public IEnumerator AxeDash_ToLedgeJoint_ClimbsOntoUpperFloor()
     {
-        // 5번 필드 6구간: 2층(x 584~592, 위 1.5) 옆으로 올렸다가 2층 벽(x 592) 쪽으로 꺾어 박는다 → 관절 = 2층 왼쪽 위 모서리
-        yield return TeleportAndSettle(new Vector2(580.5f, -3f), 0.6f);
+        // 4번 필드: 2층(x 422~430, 위 5) 옆으로 올렸다가 2층 벽(x 430) 쪽으로 꺾어 박는다 → 관절 = 2층 왼쪽 위 모서리
+        yield return TeleportAndSettle(new Vector2(418.5f, 0f), 0.6f);
         yield return ThrowUntilStuck(() =>
-            axe.State == AxeState.Flying && axe.transform.position.y > 2.3f ? new Vector2(595f, 3.2f) : new Vector2(583.2f, 6f));
+            axe.State == AxeState.Flying && axe.transform.position.y > 5.8f ? new Vector2(433f, 6.7f) : new Vector2(421.2f, 9.5f));
         Assert.AreEqual(1, axe.JointCount);
 
         var q = Input(); q.axeDash = true;
         yield return Tap(q);
         yield return Hold(1.6f, Input());
         Assert.AreEqual(PlayerState.Idle, player.State);
-        Assert.AreEqual(1.5f, player.transform.position.y, 0.1f, "2층 위에 올라서야 한다");
+        Assert.AreEqual(5f, player.transform.position.y, 0.1f, "2층 위에 올라서야 한다");
     }
 
     [UnityTest]
     public IEnumerator AxeDash_ToNonLedgeJoint_KeepsTheNextJoint()
     {
         // 2층 아래에서 던져 아래 모서리(가장자리를 못 잡음) → 위 모서리 순으로 사슬을 감는다
-        yield return TeleportAndSettle(new Vector2(586.5f, -3f), 0.6f);
+        yield return TeleportAndSettle(new Vector2(424.5f, 0f), 0.6f);
         Vector2 prev = axe.transform.position;
         yield return ThrowUntilStuck(() =>
         {
             Vector2 a = axe.transform.position;
             Vector2 v = a - prev; prev = a;
-            if (axe.State != AxeState.Flying || (a.x > 582.8f && a.y < 0.4f)) return new Vector2(582f, 1f);
-            if (a.y < 2.3f) return new Vector2(582.6f, 9f);
+            if (axe.State != AxeState.Flying || (a.x > 420.8f && a.y < 3.9f)) return new Vector2(420f, 4.5f);
+            if (a.y < 5.8f) return new Vector2(420.6f, 12.5f);
             if (v.sqrMagnitude > 1e-6f && Vector2.Angle(v, Vector2.right) > 5f)
                 return a + (Vector2)(Quaternion.Euler(0, 0, -60f) * v.normalized) * 3f; // 마우스를 오른쪽으로 쓸어 내린다
             return a + new Vector2(3f, 0f);

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -5,7 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
 /// <summary>
-/// 메뉴 Anathema > Build Prototype Scene : 임시 도형으로 만든 조작 테스트 맵을 생성한다.
+/// 메뉴 Anathema > Build Prototype Scene : 임시 도형으로 만든 시험 필드 1~7을 생성한다 (1~6 기술 모음, 7 종합 교장).
 /// 다시 실행하면 씬을 새로 만든다(기존 Prototype.unity 덮어씀).
 /// </summary>
 public static class PrototypeSceneBuilder
@@ -55,117 +56,29 @@ public static class PrototypeSceneBuilder
         cam.backgroundColor = new Color(0.08f, 0.08f, 0.11f);
         var rig = camGo.AddComponent<CameraRig>();
 
-        // ── Level ──
-        var level = new GameObject("Level").transform;
-        // 구역 1: 평지 + 바리케이드 (돌진으로 파괴)
-        Block(level, "Ground_Start", new Vector2(4f, -1f), new Vector2(32f, 2f), GroundColor);
-        Block(level, "Wall_Left", new Vector2(-12.5f, 4f), new Vector2(1f, 10f), WallColor);
-        var barricade = Block(level, "Barricade (Charge)", new Vector2(15f, 1.5f), new Vector2(0.8f, 3f), BarricadeColor);
-        barricade.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
-
-        // 구역 2: 구덩이 (x 20~30, 돌진 점프 + 더블 점프로도 못 건넘) → 건너편 벽에 도끼를 박고 몸을 날린다
-        Block(level, "Cliff", new Vector2(33.5f, -4.1f), new Vector2(7f, 11.8f), GroundColor);
-
-        // 구역 3: 약한 바닥 (3칸 이상 높이에서 내려찍기로만 파괴 → 슈퍼 점프 + 내려찍기) → 아래 방
-        // 아래 방: 끝 벽에 도끼를 박고 몸을 날리면 경로의 적을 벽에 몰아 압사시킬 수 있다
-        var weak = Block(level, "WeakFloor (Slam 3+)", new Vector2(39f, 1.55f), new Vector2(4f, 0.5f), WeakFloorColor);
-        var weakBreak = weak.AddComponent<Breakable>();
-        weakBreak.breakBy = BreakFlags.Slam;
-        weakBreak.minSlamHeight = 3f;
-        weakBreak.debrisColor = WeakFloorColor;
-        Block(level, "Room_Floor", new Vector2(45f, -6.5f), new Vector2(16f, 7f), GroundColor);
-        Block(level, "Room_Ceiling", new Vector2(47f, 0.9f), new Vector2(12f, 1.8f), GroundColor);
-        Block(level, "Wall_End", new Vector2(53.5f, 2.5f), new Vector2(1f, 11f), WallColor);
-
-        // ── Checkpoints ──
-        var cps = new GameObject("Checkpoints").transform;
-        Checkpoint(cps, new Vector2(0f, 0f));
-        Checkpoint(cps, new Vector2(17.5f, 0f));
-        Checkpoint(cps, new Vector2(33f, 1.8f));
-        Checkpoint(cps, new Vector2(44f, -3f));
+        // ── 시험 필드 (숫자 키 1~7로 이동, 누르면 그 필드를 처음부터) ──
+        // 1~6: 쉬운 기술부터 차례로 (1 이동·평타·슈퍼 점프·내려찍기 → 2 관성 돌진 → 3 도끼 기본 → 4 도끼 고급 → 5 방패와 적 → 6 디버프)
+        // 7: 모든 기술을 한 번씩 쓰며 끝까지 가는 종합 교장
+        // 높이 기준: 슈퍼 점프 최대 4.5칸. 올라가야 하는 곳은 4.5 미만, 슈퍼 점프로 넘으면 안 되는 벽은 5 이상.
+        var data = LoadData();
+        var fields = new GameObject("Fields").transform;
+        var guide = new GameObject("FieldGuide").AddComponent<FieldGuide>();
+        var sections = new List<FieldGuide.Section>();
+        var spawns = new Transform[8];
+        BuildField1(fields, spawns, sections);
+        BuildField2(fields, spawns, sections);
+        BuildField3(fields, spawns, sections);
+        BuildField4(fields, spawns, sections);
+        BuildField5(fields, spawns, sections);
+        BuildField6(fields, spawns, sections, data);
+        BuildField7(fields, spawns, sections, data);
+        guide.sections = sections.ToArray();
 
         // ── Player / Axe ──
-        var player = CreatePlayer(new Vector2(0f, 0f));
+        var player = CreatePlayer(spawns[1].position);
         var axe = CreateAxe(player);
         player.axe = axe;
         rig.target = player;
-
-        // ── Enemies ──
-        var enemies = new GameObject("Enemies").transform;
-        foreach (var p in new[]
-                 {
-                     new Vector2(-11.4f, 0.8f), // 왼쪽 벽 앞: 돌진 압사 테스트
-                     new Vector2(5f, 0.8f), new Vector2(8f, 0.8f), new Vector2(12f, 0.8f),
-                     new Vector2(34.5f, 2.6f),
-                     new Vector2(40f, -2.2f), new Vector2(43f, -2.2f), new Vector2(46f, -2.2f),
-                 })
-            CreateEnemy(enemies, p);
-
-        // ── 튜토리얼 필드 (기본 코스와 멀리 떨어진 곳, 숫자 키로 순간이동) ──
-        var fields = new GameObject("TutorialFields").transform;
-        var spawns = new Transform[8];
-        spawns[0] = Spawn(fields, "Spawn_0 (기본 코스)", new Vector2(0f, 0f));
-
-        // 1번: 긴 평지. 왼쪽 부서지지 않는 벽, 오른쪽 부서지는 벽과 그 너머 절벽
-        var f1 = new GameObject("Field1 (벽 / 부서지는 벽 / 절벽)").transform;
-        f1.SetParent(fields);
-        Block(f1, "F1_Ground", new Vector2(118f, -1f), new Vector2(36f, 2f), GroundColor);         // x 100~136, 136 너머는 절벽
-        Block(f1, "F1_Wall_Left", new Vector2(99.5f, 4f), new Vector2(1f, 10f), WallColor);
-        var f1Break = Block(f1, "F1_BreakableWall", new Vector2(130f, 2.5f), new Vector2(0.8f, 5f), BarricadeColor);
-        f1Break.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
-        spawns[1] = Spawn(fields, "Spawn_1", new Vector2(115f, 0f));
-
-        // 2번: 기본 코스와 같은 구조의 약한 바닥(3칸 이상 내려찍기) + 아래 방
-        var f2 = new GameObject("Field2 (약한 바닥 + 아래 방)").transform;
-        f2.SetParent(fields);
-        Block(f2, "F2_Wall_Left", new Vector2(195.5f, 3f), new Vector2(1f, 12f), WallColor);
-        Block(f2, "F2_Ground_Left", new Vector2(202f, -5f), new Vector2(12f, 10f), GroundColor);   // x 196~208, 위 0
-        var f2Weak = Block(f2, "F2_WeakFloor (Slam 3+)", new Vector2(210f, -0.25f), new Vector2(4f, 0.5f), WeakFloorColor);
-        var f2WeakBreak = f2Weak.AddComponent<Breakable>();
-        f2WeakBreak.breakBy = BreakFlags.Slam;
-        f2WeakBreak.minSlamHeight = 3f;
-        f2WeakBreak.debrisColor = WeakFloorColor;
-        Block(f2, "F2_Room_Floor", new Vector2(216f, -8.3f), new Vector2(16f, 7f), GroundColor);   // 방 바닥 위 -4.8
-        Block(f2, "F2_Room_Ceiling", new Vector2(218f, -0.9f), new Vector2(12f, 1.8f), GroundColor);
-        Block(f2, "F2_Wall_End", new Vector2(224.5f, 0.7f), new Vector2(1f, 11f), WallColor);
-        spawns[2] = Spawn(fields, "Spawn_2", new Vector2(202f, 0f));
-
-        // 3번: 왼쪽에만 부서지지 않는 벽. 플레이어는 평지 중앙, 왼쪽 적 3 / 오른쪽 적 3
-        //  - 왼쪽: 돌진으로 벽에 몰아 압사 실험
-        //  - 오른쪽: 관성 돌진을 쓰다 끊고 25도로 날리기 실험
-        var f3 = new GameObject("Field3 (적 실험)").transform;
-        f3.SetParent(fields);
-        Block(f3, "F3_Ground", new Vector2(330f, -1f), new Vector2(60f, 2f), GroundColor);         // x 300~360
-        Block(f3, "F3_Wall_Left", new Vector2(299.5f, 4f), new Vector2(1f, 10f), WallColor);
-        spawns[3] = Spawn(fields, "Spawn_3", new Vector2(320f, 0f));
-
-        // 4번: 2층 구조. 1층에서 도끼를 던져 2층 모서리를 감아 돌리고(관절), Q로 모서리까지 날아가 가장자리를 잡고 올라간다
-        var f4 = new GameObject("Field4 (2층: 관절 사슬 / 가장자리 잡기)").transform;
-        f4.SetParent(fields);
-        Block(f4, "F4_Ground", new Vector2(420f, -1f), new Vector2(40f, 2f), GroundColor);          // x 400~440
-        Block(f4, "F4_Wall_Left", new Vector2(399.5f, 5f), new Vector2(1f, 12f), WallColor);
-        Block(f4, "F4_Upper", new Vector2(416f, 4f), new Vector2(8f, 1f), GroundColor);             // 2층 바닥 x 412~420, 위 4.5
-        Block(f4, "F4_Upper_Wall", new Vector2(420.5f, 6.75f), new Vector2(1f, 4.5f), WallColor);   // 2층 오른쪽 벽 (도끼 박기용, 사슬 14칸 안)
-        spawns[4] = Spawn(fields, "Spawn_4", new Vector2(408f, 0f));
-
-        // 5번: 모든 기능을 한 번씩 써 보는 코스 (왼쪽 → 오른쪽)
-        BuildField5(fields, spawns);
-
-        // 6번: 방패 시험장. 앞에 근접 적 2, 멀리 투사체 적 1, 뒤에 투사체 적 1 (등 방패 자동 방어 시험)
-        BuildField6(fields, spawns);
-
-        // 7번: 디버프 시험장. 족쇄 / 무장 봉쇄 / 중압 / 현상금 표식 / 연막(실명)을 거는 적과 약탈 도둑
-        BuildField7(fields, spawns);
-
-        var fieldEnemies = new GameObject("FieldEnemies").transform;
-        foreach (var p in new[]
-                 {
-                     new Vector2(213f, -4.0f), new Vector2(216f, -4.0f), new Vector2(219f, -4.0f), // 2번 아래 방
-                     new Vector2(306f, 0.8f), new Vector2(309f, 0.8f), new Vector2(312f, 0.8f),    // 3번 왼쪽
-                     new Vector2(328f, 0.8f), new Vector2(331f, 0.8f), new Vector2(334f, 0.8f),    // 3번 오른쪽
-                     new Vector2(417f, 5.3f),                                                       // 4번 2층 위
-                 })
-            CreateEnemy(fieldEnemies, p);
 
         var teleporter = new GameObject("FieldTeleporter").AddComponent<FieldTeleporter>();
         teleporter.player = player;
@@ -195,98 +108,325 @@ public static class PrototypeSceneBuilder
         return go;
     }
 
-    /// <summary>6번 필드: 방패 시험장 (x 700~740, 바닥 위 0).</summary>
-    static void BuildField6(Transform fields, Transform[] spawns)
-    {
-        var f6 = new GameObject("Field6 (방패 시험장)").transform;
-        f6.SetParent(fields);
-        Block(f6, "F6_Ground", new Vector2(720f, -1f), new Vector2(40f, 2f), GroundColor);
-        Block(f6, "F6_Wall_Left", new Vector2(699.5f, 4f), new Vector2(1f, 10f), WallColor);
-        Block(f6, "F6_Wall_Right", new Vector2(740.5f, 4f), new Vector2(1f, 10f), WallColor);
+    // ───────────────────────── 필드 도우미 ─────────────────────────
+    /// <summary>x0~x1, y0~y1 범위를 채우는 지형 블록.</summary>
+    static GameObject Rect(Transform p, string name, float x0, float x1, float y0, float y1, Color c) =>
+        Block(p, name, new Vector2((x0 + x1) * 0.5f, (y0 + y1) * 0.5f), new Vector2(x1 - x0, y1 - y0), c);
 
-        var enemies = new GameObject("F6_Enemies").transform;
-        enemies.SetParent(f6);
-        foreach (var x in new[] { 716f, 718f })
-            CreateEnemy(enemies, new Vector2(x, 0.8f)).AddComponent<EnemyAttacker>().kind = EnemyAttacker.Kind.Melee;
-        foreach (var x in new[] { 732f, 704f })
-        {
-            var a = CreateEnemy(enemies, new Vector2(x, 0.8f)).AddComponent<EnemyAttacker>();
-            a.kind = EnemyAttacker.Kind.Ranged;
-            a.range = 14f;
-            a.verticalRange = 4f;
-            a.telegraphTime = 0.7f;
-            a.cooldown = 2.2f;
-        }
-        spawns[6] = Spawn(fields, "Spawn_6", new Vector2(712f, 0f));
+    /// <summary>위가 top인 땅 (두께 depth).</summary>
+    static GameObject Ground(Transform p, string name, float x0, float x1, float top, float depth = 2f) =>
+        Rect(p, name, x0, x1, top - depth, top, GroundColor);
+
+    static GameObject Wall(Transform p, string name, float x0, float x1, float y0, float y1) => Rect(p, name, x0, x1, y0, y1, WallColor);
+
+    /// <summary>관성 돌진(과 도끼 돌진)으로 부서지는 가벽.</summary>
+    static void Barricade(Transform p, string name, float x, float bottom, float height)
+    {
+        Rect(p, name, x - 0.4f, x + 0.4f, bottom, bottom + height, BarricadeColor).AddComponent<Breakable>().breakBy = BreakFlags.Charge;
     }
 
-    /// <summary>
-    /// 5번 필드: 모든 기능을 한 번씩 써 보는 코스. 구간 경계는 DebugHud의 힌트와 맞춘다.
-    ///  1) x 500~518  시작: 왼쪽 벽 앞 적 3 (평타 / 관성 돌진 압사)
-    ///  2) x 518~545  부서지는 벽(520) → 활주로 적 3 → 높은 벽(545) (관성 돌진 벽 파괴, 휘말림, 압사 / 끊고 날리기)
-    ///  3) x 545~548  높은 벽(높이 5): 도끼를 넘겨 조종해 박고 → 관절 → Q 가장자리 잡기
-    ///  4) x 548~556  구덩이: 건너편 절벽에 도끼 → E로 튕겨 올라 발판
-    ///  5) x 556~577  절벽 위 약한 바닥(슈퍼 점프 + 내려찍기) → 아래 방 적 3 → 부서지는 벽(576)에 Q 돌진
-    ///  6) x 577~595  2층 구조: 도끼 조종으로 2층 적 맞히기, 관절 + 가장자리 잡기
-    ///  7) x 595~630  아레나: 적 4 + 끝 벽(부서지지 않음)
-    /// </summary>
-    static void BuildField5(Transform fields, Transform[] spawns)
+    /// <summary>minHeight칸 이상에서 내려찍어야 부서지는 약한 바닥 (두께 0.5).</summary>
+    static void WeakFloor(Transform p, string name, float x0, float x1, float top, float minHeight = 3f)
     {
-        var f5 = new GameObject("Field5 (종합 코스)").transform;
-        f5.SetParent(fields);
+        var b = Rect(p, name, x0, x1, top - 0.5f, top, WeakFloorColor).AddComponent<Breakable>();
+        b.breakBy = BreakFlags.Slam;
+        b.minSlamHeight = minHeight;
+        b.debrisColor = WeakFloorColor;
+    }
 
-        // 1~3 구간 바닥 (위 0), 구덩이 x 548~556
-        Block(f5, "F5_Ground_A", new Vector2(524f, -1f), new Vector2(48f, 2f), GroundColor);          // x 500~548
-        Block(f5, "F5_Wall_Start", new Vector2(499.5f, 4f), new Vector2(1f, 10f), WallColor);
-        var b1 = Block(f5, "F5_Breakable_1", new Vector2(520f, 2.5f), new Vector2(0.8f, 5f), BarricadeColor);
-        b1.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
-        Block(f5, "F5_TallWall", new Vector2(545.5f, 2.5f), new Vector2(1f, 5f), WallColor);         // x 545~546, 높이 5
+    /// <summary>허수아비 (feet = 발 높이).</summary>
+    static void Dummies(Transform p, float feet, params float[] xs)
+    {
+        foreach (var x in xs) CreateEnemy(p, new Vector2(x, feet + 0.8f));
+    }
 
-        // 4~5 구간: 절벽(위 1.8), 약한 바닥, 아래 방
-        Block(f5, "F5_Cliff", new Vector2(559f, -4.1f), new Vector2(6f, 11.8f), GroundColor);          // x 556~562
-        var weak = Block(f5, "F5_WeakFloor (Slam 3+)", new Vector2(564f, 1.55f), new Vector2(4f, 0.5f), WeakFloorColor);
-        var weakB = weak.AddComponent<Breakable>();
-        weakB.breakBy = BreakFlags.Slam;
-        weakB.minSlamHeight = 3f;
-        weakB.debrisColor = WeakFloorColor;
-        Block(f5, "F5_Room_Ceiling", new Vector2(571f, 0.9f), new Vector2(10f, 1.8f), GroundColor);   // x 566~576
-        // 천장 위를 걸어가 방을 건너뛰지 못하게 막는 벽 (높이 5.2: 슈퍼 점프로 못 넘는다)
-        Block(f5, "F5_RoofWall", new Vector2(575.5f, 4.4f), new Vector2(1f, 5.2f), WallColor);       // x 575~576, y 1.8~7
-        Block(f5, "F5_Ground_B", new Vector2(596f, -6.5f), new Vector2(68f, 7f), GroundColor);        // x 562~630, 위 -3
-        var b2 = Block(f5, "F5_Breakable_Room", new Vector2(576.4f, -1.5f), new Vector2(0.8f, 3f), BarricadeColor);
-        b2.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
+    static EnemyAttacker Melee(Transform p, float x, float feet)
+    {
+        var a = CreateEnemy(p, new Vector2(x, feet + 0.8f)).AddComponent<EnemyAttacker>();
+        a.kind = EnemyAttacker.Kind.Melee;
+        return a;
+    }
 
-        // 6 구간: 2층
-        Block(f5, "F5_Upper", new Vector2(588f, 1f), new Vector2(8f, 1f), GroundColor);               // x 584~592, 위 1.5 (바닥에서 4.5)
-        Block(f5, "F5_Upper_Wall", new Vector2(592.5f, 3.75f), new Vector2(1f, 4.5f), WallColor);
+    static EnemyAttacker Ranged(Transform p, float x, float feet, float range = 14f)
+    {
+        var a = CreateEnemy(p, new Vector2(x, feet + 0.8f)).AddComponent<EnemyAttacker>();
+        a.kind = EnemyAttacker.Kind.Ranged;
+        a.range = range;
+        a.verticalRange = 4f;
+        a.telegraphTime = 0.7f;
+        a.cooldown = 2.2f;
+        return a;
+    }
 
-        // 7 구간: 아레나 끝 벽
-        Block(f5, "F5_Wall_End", new Vector2(630.5f, 2f), new Vector2(1f, 10f), WallColor);
+    static readonly Vector2 EliteSize = new(0.75f, 1.45f);   // 엘리트: 주인공 어깨 높이
+    static readonly Vector2 GruntSize = new(0.65f, 1.0f);    // 잡몹: 주인공 골반 높이
 
-        // 체크포인트
-        var cps = new GameObject("F5_Checkpoints").transform;
-        cps.SetParent(f5);
-        foreach (var cp in new[]
-                 {
-                     new Vector2(512f, 0f), new Vector2(546.6f, 0f), new Vector2(558f, 1.8f),
-                     new Vector2(564f, -3f), new Vector2(580f, -3f), new Vector2(600f, -3f),
-                 })
-            Checkpoint(cps, cp);
+    /// <summary>디버프를 거는 원거리 엘리트.</summary>
+    static void Caster(Transform p, string name, float x, float feet, DebuffDef def, Color c)
+    {
+        var go = CreateEnemy(p, new Vector2(x, feet + EliteSize.y * 0.5f), EliteSize, Color.Lerp(EnemyColor, c, 0.6f), name);
+        var a = go.AddComponent<EnemyAttacker>();
+        a.kind = EnemyAttacker.Kind.Ranged;
+        a.range = 7f;
+        a.verticalRange = 4f;
+        a.telegraphTime = 0.8f;
+        a.cooldown = 3.5f;
+        a.projectileSpeed = 8f;
+        a.projectileColor = c;
+        a.payload = def;
+    }
 
-        // 적
+    static void Thief(Transform p, float x, float feet, FieldData data)
+    {
+        var go = CreateEnemy(p, new Vector2(x, feet + EliteSize.y * 0.5f), EliteSize, new Color(0.85f, 0.7f, 0.25f), "Thief");
+        go.GetComponent<EnemyHealth>().maxHp = 4;
+        var a = go.AddComponent<EnemyAttacker>();
+        a.kind = EnemyAttacker.Kind.Melee;
+        a.range = 1.4f;
+        a.meleeReach = 1.8f;
+        a.telegraphTime = 0.45f;
+        a.cooldown = 1.2f;
+        a.payload = data.loot;
+        go.AddComponent<EnemyThief>().smokeDef = data.blind;
+    }
+
+    /// <summary>잡몹: 골반 높이, 도끼 한 방, 가까이 오면 달려들어 내려친다.</summary>
+    static GameObject Grunt(Transform p, float x, float feet, bool respawns, float detectRange = 30f)
+    {
+        var go = CreateEnemy(p, new Vector2(x, feet + GruntSize.y * 0.5f), GruntSize, new Color(0.8f, 0.42f, 0.3f), "Grunt");
+        var h = go.GetComponent<EnemyHealth>();
+        h.maxHp = 1;
+        h.respawns = respawns;
+        var atk = go.AddComponent<EnemyAttacker>();
+        atk.kind = EnemyAttacker.Kind.Melee;
+        atk.range = 1.3f;
+        atk.meleeReach = 1.6f;
+        atk.telegraphTime = 0.5f;
+        atk.cooldown = 1.6f;
+        go.AddComponent<EnemyChaser>().detectRange = detectRange;
+        return go;
+    }
+
+    static void Hint(List<FieldGuide.Section> s, float x0, float x1, string title, string hint) =>
+        s.Add(new FieldGuide.Section { fromX = x0, toX = x1, title = title, hint = hint });
+
+    static void Checkpoints(Transform p, params Vector2[] feet)
+    {
+        foreach (var f in feet) Checkpoint(p, f);
+    }
+
+    class FieldData
+    {
+        public ShackleDef shackle;
+        public BindDef bind;
+        public WeightDef weight;
+        public BountyDef bounty;
+        public BlindDef blind;
+        public LootDef loot;
+    }
+
+    static FieldData LoadData()
+    {
+        var d = new FieldData
+        {
+            shackle = EnsureDebuff<ShackleDef>("Shackle", x => { x.displayName = "족쇄"; x.part = BodyPart.Feet; x.restrictsMovement = true; x.maxStacks = 3; }),
+            bind = EnsureDebuff<BindDef>("Bind", x => { x.displayName = "무장 봉쇄"; x.part = BodyPart.Torso; }),
+            weight = EnsureDebuff<WeightDef>("Weight", x => { x.displayName = "중압"; x.part = BodyPart.Back; x.restrictsMovement = true; }),
+            bounty = EnsureDebuff<BountyDef>("Bounty", x => { x.displayName = "현상금 표식"; x.part = BodyPart.Head; }),
+            blind = EnsureDebuff<BlindDef>("Blind", x => { x.displayName = "실명"; x.part = BodyPart.Sight; }),
+            loot = EnsureDebuff<LootDef>("Loot", x => { x.displayName = "약탈"; x.part = BodyPart.Gear; x.maxStacks = 2; }),
+        };
+        d.bounty.gruntPrefab = EnsureGruntPrefab();
+        EditorUtility.SetDirty(d.bounty);
+        AssetDatabase.SaveAssets();
+        return d;
+    }
+
+    // ───────────────────────── 1번: 이동과 평타, 슈퍼 점프와 내려찍기 (x 100~141) ─────────────────────────
+    static void BuildField1(Transform fields, Transform[] spawns, List<FieldGuide.Section> s)
+    {
+        var f = new GameObject("Field1 (이동, 평타, 슈퍼 점프, 내려찍기)").transform;
+        f.SetParent(fields);
+        Wall(f, "F1_Wall_Left", 99f, 100f, -6f, 9f);
+        Ground(f, "F1_Ground", 100f, 118f, 0f);
+        Dummies(f, 0f, 107f, 108.6f);                                // 평타 콤보
+        Rect(f, "F1_HighBlock", 118f, 122f, -4f, 3.5f, WallColor);   // 높이 3.5: 슈퍼 점프로 오른다 (아래는 방의 왼쪽 벽)
+        WeakFloor(f, "F1_WeakFloor (Slam 3+)", 122f, 126f, 0f);      // 단 위(3.5)에서 떨어지며 내려찍어야 부서진다
+        Ground(f, "F1_RoomCeiling", 126f, 136f, 0f, 0.5f);
+        Wall(f, "F1_Blocker", 136f, 137f, -0.5f, 9f);                // 천장 위로 건너뛰지 못하게
+        Ground(f, "F1_RoomFloor", 122f, 140f, -4f);
+        Dummies(f, -4f, 129f, 131f);                                 // 내려찍기 충격파
+        Wall(f, "F1_Wall_Right", 140f, 141f, -6f, 9f);
+        Checkpoints(f, new Vector2(103f, 0f), new Vector2(116f, 0f), new Vector2(128f, -4f));
+        spawns[1] = Spawn(fields, "Spawn_1", new Vector2(103f, 0f));
+
+        Hint(s, 100f, 114f, "1-1 이동과 평타", "A/D 이동, Space 점프. 좌클릭으로 허수아비에게 3타 콤보 (공격은 마우스 방향).");
+        Hint(s, 114f, 141f, "1-2 슈퍼 점프와 내려찍기", "단 앞에 서서 Space를 길게 눌렀다 떼면 높이 뛴다. 가득 모으면 최고점에서 잠깐 떠 있다 (지금 S로 내려찍으면 최대). 단 위에서 약한 바닥으로 떨어지며 내려찍어 부순다 (3칸 이상). 착지 충격파는 주변 적을 띄운다.");
+    }
+
+    // ───────────────────────── 2번: 관성 돌진 (x 200~251) ─────────────────────────
+    static void BuildField2(Transform fields, Transform[] spawns, List<FieldGuide.Section> s)
+    {
+        var f = new GameObject("Field2 (관성 돌진)").transform;
+        f.SetParent(fields);
+        Wall(f, "F2_Wall_Left", 199f, 200f, -6f, 9f);
+        Ground(f, "F2_Ground", 200f, 250f, 0f);
+        Dummies(f, 0f, 210f, 213f, 216f);                    // 휘말려 밀다가 날리기
+        Barricade(f, "F2_Barricade", 224f, 0f, 3f);          // 가벽째 부수고 나가기
+        Dummies(f, 0f, 233.2f, 234.8f, 236.4f);              // 낮은 벽 앞: 압사
+        Wall(f, "F2_LowWall", 238f, 240f, 0f, 2.2f);         // 높이 2.2: 박힌 채로 꼭대기를 잡고 오른다
+        Wall(f, "F2_Wall_Right", 250f, 251f, -6f, 9f);
+        Checkpoints(f, new Vector2(203f, 0f), new Vector2(220f, 0f), new Vector2(226f, 0f));
+        spawns[2] = Spawn(fields, "Spawn_2", new Vector2(203f, 0f));
+
+        Hint(s, 200f, 220f, "2-1 휘말려 날리기", "Shift+이동으로 가속하면 앞의 적이 휘말려 몸 앞에서 밀린다 (2명부터 가속이 조금 느려진다). 중간에 손을 떼면 30도로 날아간다.");
+        Hint(s, 220f, 228f, "2-2 가벽", "부서지는 벽은 속도와 상관없이 부순다. 부수는 순간 60%로 느려지고, 계속 누르면 다시 가속, 떼면 관성으로 미끄러진다.");
+        Hint(s, 228f, 251f, "2-3 압사와 벽 박힘", "낮은 벽 앞의 적을 관성 돌진으로 몰아 한꺼번에 압사. 빠르게 부딪히면 몸이 벽에 박힌다. 벽 꼭대기가 손에 닿으면 벽 쪽 방향키 / W / Space로 올라가고, 반대 방향이면 빠져나온다.");
+    }
+
+    // ───────────────────────── 3번: 도끼 기본 (x 300~351) ─────────────────────────
+    static void BuildField3(Transform fields, Transform[] spawns, List<FieldGuide.Section> s)
+    {
+        var f = new GameObject("Field3 (도끼 기본)").transform;
+        f.SetParent(fields);
+        Wall(f, "F3_Wall_Left", 299f, 300f, -6f, 9f);
+        Ground(f, "F3_Ground", 300f, 318f, 0f);
+        Ground(f, "F3_Shelf", 308f, 312f, 3f, 0.5f);         // 평타가 닿지 않는 선반: 도끼를 던져 맞힌다
+        Dummies(f, 3f, 310f);
+        // 구덩이 x 318~326
+        Rect(f, "F3_Cliff", 326f, 350f, -10f, 1.8f, GroundColor);   // 절벽 옆면에 도끼를 박고 E
+        Dummies(f, 1.8f, 333f, 334.6f, 336.2f);
+        Barricade(f, "F3_Barricade", 339f, 1.8f, 3f);              // 도끼를 박고 Q: 적과 함께 압사
+        Wall(f, "F3_Wall_Right", 350f, 351f, -10f, 9f);
+        Checkpoints(f, new Vector2(303f, 0f), new Vector2(317f, 0f), new Vector2(328f, 1.8f));
+        spawns[3] = Spawn(fields, "Spawn_3", new Vector2(303f, 0f));
+
+        Hint(s, 300f, 316f, "3-1 던지기와 조종", "Ctrl을 누르면 조준, Ctrl+좌클릭을 누르고 있으면 도끼가 날아가고 떼면 돌아온다 (돌아올 때도 적을 친다). 날아가는 동안 마우스로 궤도를 꺾어 선반 위의 적을 맞혀라.");
+        Hint(s, 316f, 328f, "3-2 E 도끼 발판", "구덩이 건너편 절벽 옆면에 도끼를 던져 박고 E: 튕겨 올라 도끼 발판 위에 선다. 점프로 절벽 위로.");
+        Hint(s, 328f, 351f, "3-3 Q 도끼 돌진", "가벽에 도끼를 박고 Q: 앞의 적을 모아 가벽과 함께 압사하고, 가벽을 부수며 밀려 나간다. 부서지지 않는 벽이면 몸이 박힌다.");
+    }
+
+    // ───────────────────────── 4번: 도끼 고급 (x 400~441) ─────────────────────────
+    static void BuildField4(Transform fields, Transform[] spawns, List<FieldGuide.Section> s)
+    {
+        var f = new GameObject("Field4 (도끼 고급)").transform;
+        f.SetParent(fields);
+        Wall(f, "F4_Wall_Left", 399f, 400f, -6f, 12f);
+        Ground(f, "F4_Ground", 400f, 440f, 0f);
+        Wall(f, "F4_TallWall", 410f, 411f, 0f, 5f);           // 높이 5: 슈퍼 점프로 못 넘는다
+        Rect(f, "F4_Upper", 422f, 430f, 4f, 5f, GroundColor); // 2층 (바닥에서 5)
+        Wall(f, "F4_Upper_Wall", 430f, 431f, 5f, 9.5f);
+        Dummies(f, 5f, 426f);
+        Wall(f, "F4_Wall_Right", 440f, 441f, -6f, 12f);
+        Checkpoints(f, new Vector2(403f, 0f), new Vector2(414f, 0f));
+        spawns[4] = Spawn(fields, "Spawn_4", new Vector2(403f, 0f));
+
+        Hint(s, 400f, 416f, "4-1 관절 사슬과 가장자리 잡기", "높은 벽(슈퍼 점프로 못 넘음) 너머로 도끼를 넘겨 뒷면에 박으면 모서리에 관절이 생긴다 (관절마다 사거리 +4). Q로 관절까지 날아가 가장자리를 잡고 올라간다.");
+        Hint(s, 416f, 441f, "4-2 2층", "2층 옆으로 도끼를 올렸다 꺾어 2층 적을 맞히거나, 2층 벽에 박고 Q로 가장자리를 잡는다. 2층 아래에서 던지면 아래 모서리부터 감긴다 (가장자리를 못 잡는 관절은 그 자리에서 떨어진다).");
+    }
+
+    // ───────────────────────── 5번: 방패와 적 (x 500~581) ─────────────────────────
+    static void BuildField5(Transform fields, Transform[] spawns, List<FieldGuide.Section> s)
+    {
+        var f = new GameObject("Field5 (방패와 적)").transform;
+        f.SetParent(fields);
+        Wall(f, "F5_Wall_Left", 499f, 500f, -6f, 9f);
+        Ground(f, "F5_Ground", 500f, 580f, 0f);
+        Wall(f, "F5_Wall_Right", 580f, 581f, -6f, 9f);
         var enemies = new GameObject("F5_Enemies").transform;
-        enemies.SetParent(f5);
-        foreach (var e in new[]
-                 {
-                     new Vector2(504f, 0.8f), new Vector2(505.6f, 0.8f), new Vector2(507.2f, 0.8f),   // 1
-                     new Vector2(526f, 0.8f), new Vector2(530f, 0.8f), new Vector2(534f, 0.8f),       // 2
-                     new Vector2(568f, -2.2f), new Vector2(570.5f, -2.2f), new Vector2(573f, -2.2f),  // 5 아래 방
-                     new Vector2(589f, 2.3f),                                                          // 6 2층 위
-                     new Vector2(605f, -2.2f), new Vector2(609f, -2.2f), new Vector2(613f, -2.2f), new Vector2(617f, -2.2f), // 7
-                 })
-            CreateEnemy(enemies, e);
+        enemies.SetParent(f);
+        Ranged(enemies, 501f, 0f);                          // 시작 지점 뒤: 등 방패가 막는다
+        Melee(enemies, 511f, 0f);
+        Melee(enemies, 513f, 0f);
+        Ranged(enemies, 527f, 0f);                          // 앞 멀리: 투사체 반사
+        for (int i = 0; i < 5; i++) Grunt(enemies, 545f + i * 1.5f, 0f, true, 10f); // 잡몹 무리
+        spawns[5] = Spawn(fields, "Spawn_5", new Vector2(507f, 0f));
 
-        spawns[5] = Spawn(fields, "Spawn_5", new Vector2(512f, 0f));
+        Hint(s, 500f, 518f, "5-1 방패", "R로 방패를 손에 든다 (전환 중 무방비). 우클릭을 누르는 순간 패링, 누르고 있으면 가드. 근접 적이 노랗게 달아오를 때 패링하면 충격파로 스턴 + 다음 평타가 패링 베기. 방패를 등에 메면 뒤에서 오는 투사체를 막는다.");
+        Hint(s, 518f, 538f, "5-2 투사체 반사", "원거리 적의 투사체를 패링하면 쏜 적에게 되돌아간다. 가드하면 사라진다.");
+        Hint(s, 538f, 581f, "5-3 잡몹 무리", "골반 높이의 잡몹은 도끼 한 방. 가까이 가면 달려든다. 관성 돌진이나 평타로 쓸어버려라.");
+    }
+
+    // ───────────────────────── 6번: 디버프 (x 600~671) ─────────────────────────
+    /// <summary>디버프를 거는 엘리트(사거리 7)와 약탈 도둑. 오른쪽 끝(x 650)은 넘을 수 없는 높은 벽: 도둑의 막다른 길.</summary>
+    static void BuildField6(Transform fields, Transform[] spawns, List<FieldGuide.Section> s, FieldData d)
+    {
+        var f = new GameObject("Field6 (디버프)").transform;
+        f.SetParent(fields);
+        Wall(f, "F6_Wall_Left", 599f, 600f, -6f, 9f);
+        Ground(f, "F6_Ground", 600f, 650f, 0f);
+        Wall(f, "F6_DeadEndWall", 650f, 651f, 0f, 3.5f);    // 높이 3.5: 도둑은 못 넘는다 (주인공은 슈퍼 점프로)
+        Ground(f, "F6_Ground_Beyond", 651f, 670f, 0f);
+        Wall(f, "F6_Wall_Right", 670f, 671f, -6f, 9f);
+        var enemies = new GameObject("F6_Enemies").transform;
+        enemies.SetParent(f);
+        Caster(enemies, "Caster_Shackle", 609f, 0f, d.shackle, new Color(0.9f, 0.2f, 0.25f));
+        Caster(enemies, "Caster_Bind", 615f, 0f, d.bind, new Color(0.7f, 0.35f, 1f));
+        Caster(enemies, "Caster_Weight", 621f, 0f, d.weight, new Color(0.55f, 0.5f, 0.45f));
+        Caster(enemies, "Caster_Bounty", 627f, 0f, d.bounty, new Color(0.95f, 0.4f, 0.1f));
+        Caster(enemies, "Caster_Smoke", 633f, 0f, d.blind, new Color(0.25f, 0.25f, 0.28f));
+        Thief(enemies, 642f, 0f, d);
+        spawns[6] = Spawn(fields, "Spawn_6", new Vector2(603f, 0f));
+
+        Hint(s, 600f, 612f, "6-1 족쇄 (붉은 구체)", "맞으면 발목과 땅이 사슬로 이어진다. 멀어질수록 느려지다 더 못 간다. 뒤돌아 사슬을 도끼로 베거나 던져 끊어라.");
+        Hint(s, 612f, 618f, "6-2 무장 봉쇄 (보랏빛)", "몸이 묶여 공격, 던지기, 도끼 기술, 방패 전환을 못 한다. 좌클릭 연타로 몸부림쳐 끊어라 (누를 때마다 주변을 밀쳐 낸다).");
+        Hint(s, 618f, 624f, "6-3 중압 (잿빛)", "등의 돌판 때문에 점프가 낮고 슈퍼 점프와 관성 돌진을 못 한다. 벽에 도끼를 박고 Q로 들이받아 깨라.");
+        Hint(s, 624f, 630f, "6-4 현상금 표식 (주황)", "화면 끝에서 잡몹이 몰려오고 원거리 공격이 빨라진다. 패링 충격파로 표식을 날려라.");
+        Hint(s, 630f, 638f, "6-5 실명 (검은 구체)", "몸 주변만 보인다. 높이 뛰어 내려찍으면 연기가 걷힌다. 연막을 던진 적의 등불을 찾아 처치해도 된다.");
+        Hint(s, 638f, 671f, "6-6 약탈", "도둑이 도끼나 방패를 훔쳐 달아난다. 막다른 벽까지 몰아 처치하고 보따리를 주워라. 봉인: 전신 결박(족쇄+무장 봉쇄+중압), 이동 제약 3개, 아무 디버프 5개.");
+    }
+
+    // ───────────────────────── 7번: 종합 교장 (x 700~901) ─────────────────────────
+    /// <summary>
+    /// 모든 기술을 한 번씩 쓰며 끝까지 간다:
+    /// 관성 돌진 날리기 → Q 가벽째 압사 → E 낭떠러지 → 슈퍼 점프 → 내려찍기로 방 → 방 끝 벽에 압사하고 벽 타고 오르기
+    /// → 관절과 가장자리 잡기 → 패링 → 디버프 → 도둑 추격 → 수료.
+    /// </summary>
+    static void BuildField7(Transform fields, Transform[] spawns, List<FieldGuide.Section> s, FieldData d)
+    {
+        var f = new GameObject("Field7 (종합 교장)").transform;
+        f.SetParent(fields);
+        Wall(f, "F7_Wall_Left", 699f, 700f, -6f, 9f);
+        Ground(f, "F7_Ground_A", 700f, 748f, 0f);
+        Dummies(f, 0f, 712f, 715f, 718f);                     // 1 날리기
+        Dummies(f, 0f, 735f, 736.6f, 738.2f);                 // 2 가벽째 압사
+        Barricade(f, "F7_Barricade", 741f, 0f, 3f);
+        // 3 구덩이 x 748~756
+        Rect(f, "F7_Cliff", 756f, 768f, -10f, 1.8f, GroundColor);
+        Rect(f, "F7_HighBlock", 762f, 768f, 1.8f, 5.8f, WallColor);   // 4 높이 4: 슈퍼 점프로 오른다
+        WeakFloor(f, "F7_WeakFloor (Slam 3+)", 768f, 772f, 1.8f);     // 5 단(5.8)에서 떨어지며 내려찍기
+        Ground(f, "F7_RoomCeiling", 772f, 786f, 1.8f, 0.5f);
+        Wall(f, "F7_Blocker", 786f, 787f, 1.3f, 10f);
+        Ground(f, "F7_RoomFloor", 768f, 792f, -3f);
+        Dummies(f, -3f, 776f, 778.5f, 781f);                  // 방 끝 벽에 압사
+        Wall(f, "F7_RoomExitWall", 790f, 792f, -3f, -0.8f);   // 높이 2.2: 박힌 채 꼭대기를 잡고 오른다
+        Ground(f, "F7_Ground_B", 792f, 900f, -0.8f);
+        Wall(f, "F7_TallWall", 800f, 801f, -0.8f, 4.2f);      // 6 높이 5: 관절과 가장자리 잡기
+        var enemies = new GameObject("F7_Enemies").transform;
+        enemies.SetParent(f);
+        Melee(enemies, 810f, -0.8f);                          // 7 패링
+        Melee(enemies, 812f, -0.8f);
+        Ranged(enemies, 824f, -0.8f, 12f);
+        Caster(enemies, "Caster_Shackle", 832f, -0.8f, d.shackle, new Color(0.9f, 0.2f, 0.25f)); // 8 디버프
+        Caster(enemies, "Caster_Smoke", 837f, -0.8f, d.blind, new Color(0.25f, 0.25f, 0.28f));
+        Thief(enemies, 855f, -0.8f, d);                       // 9 도둑 추격
+        Wall(f, "F7_DeadEndWall", 880f, 881f, -0.8f, 2.7f);   // 높이 3.5: 도둑은 못 넘고 주인공은 슈퍼 점프로 넘는다 (얇은 벽이라 여유를 둔다)
+        var goal = Part(f, "F7_Goal", new Vector2(890f, 0.7f), new Vector2(0.6f, 3f), new Color(1f, 0.85f, 0.35f), 4);
+        goal.gameObject.AddComponent<GoalMarker>().message = "수료";
+        Wall(f, "F7_Wall_Right", 900f, 901f, -6f, 9f);
+        Checkpoints(f, new Vector2(703f, 0f), new Vector2(731f, 0f), new Vector2(746f, 0f), new Vector2(758f, 1.8f),
+            new Vector2(774f, -3f), new Vector2(794f, -0.8f), new Vector2(804f, -0.8f), new Vector2(828f, -0.8f), new Vector2(845f, -0.8f));
+        spawns[7] = Spawn(fields, "Spawn_7", new Vector2(703f, 0f));
+
+        Hint(s, 700f, 730f, "7-1/9 관성 돌진으로 날리기", "적을 휘말려 밀다가 손을 떼 날려 보내라.");
+        Hint(s, 730f, 746f, "7-2/9 가벽째 압사", "가벽에 도끼를 박고 Q로 돌진해 적을 가벽과 함께 짜부.");
+        Hint(s, 746f, 760f, "7-3/9 낭떠러지", "건너편 절벽 옆면에 도끼를 박고 E로 건너라.");
+        Hint(s, 760f, 768f, "7-4/9 높은 곳", "슈퍼 점프(서서 Space 길게)로 높은 단 위로.");
+        Hint(s, 768f, 793f, "7-5/9 약한 바닥과 방", "단에서 약한 바닥으로 떨어지며 내려찍어 방으로. 방 안의 적을 관성 돌진으로 끝 벽에 압사하고, 벽에 박힌 채 꼭대기를 잡고 올라가라.");
+        Hint(s, 793f, 804f, "7-6/9 관절과 가장자리 잡기", "높은 벽 너머로 도끼를 넘겨 박고 Q로 가장자리를 잡아라.");
+        Hint(s, 804f, 828f, "7-7/9 패링", "방패를 손에 들고(R) 근접 공격을 패링해 패링 베기로 베어라. 투사체는 반사.");
+        Hint(s, 828f, 845f, "7-8/9 디버프", "족쇄는 사슬을 베어 끊고, 실명은 높이 뛰어 내려찍어 걷어 내라.");
+        Hint(s, 845f, 901f, "7-9/9 도둑 추격", "장비를 훔친 도둑을 막다른 벽까지 몰아 처치하고 되찾아라. 벽은 슈퍼 점프로 넘는다. 끝의 깃발에 닿으면 수료.");
     }
 
     static Transform Spawn(Transform parent, string name, Vector2 feet)
@@ -447,69 +587,6 @@ public static class PrototypeSceneBuilder
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, GruntPrefabPath);
         Object.DestroyImmediate(go);
         return prefab;
-    }
-
-    /// <summary>
-    /// 7번 필드: 디버프 시험장 (x 800~850, 바닥 위 0). 오른쪽 끝(x 850)은 넘을 수 없는 높은 벽: 약탈 도둑의 막다른 길.
-    /// 디버프를 거는 원거리 적은 사거리 7 안에 들어오면 공격한다(왼쪽부터 족쇄, 무장 봉쇄, 중압, 현상금 표식, 연막).
-    /// </summary>
-    static void BuildField7(Transform fields, Transform[] spawns)
-    {
-        var shackle = EnsureDebuff<ShackleDef>("Shackle", d => { d.displayName = "족쇄"; d.part = BodyPart.Feet; d.restrictsMovement = true; d.maxStacks = 3; });
-        var bind = EnsureDebuff<BindDef>("Bind", d => { d.displayName = "무장 봉쇄"; d.part = BodyPart.Torso; });
-        var weight = EnsureDebuff<WeightDef>("Weight", d => { d.displayName = "중압"; d.part = BodyPart.Back; d.restrictsMovement = true; });
-        var bounty = EnsureDebuff<BountyDef>("Bounty", d => { d.displayName = "현상금 표식"; d.part = BodyPart.Head; });
-        var blind = EnsureDebuff<BlindDef>("Blind", d => { d.displayName = "실명"; d.part = BodyPart.Sight; });
-        var loot = EnsureDebuff<LootDef>("Loot", d => { d.displayName = "약탈"; d.part = BodyPart.Gear; d.maxStacks = 2; });
-        bounty.gruntPrefab = EnsureGruntPrefab();
-        EditorUtility.SetDirty(bounty);
-        AssetDatabase.SaveAssets();
-
-        var f7 = new GameObject("Field7 (디버프 시험장)").transform;
-        f7.SetParent(fields);
-        Block(f7, "F7_Ground", new Vector2(825f, -1f), new Vector2(50f, 2f), GroundColor);          // x 800~850
-        Block(f7, "F7_Wall_Left", new Vector2(799.5f, 4f), new Vector2(1f, 10f), WallColor);
-        Block(f7, "F7_DeadEndWall", new Vector2(850.5f, 2f), new Vector2(1f, 4f), WallColor);      // 높이 4: 도둑이 못 넘는다
-        Block(f7, "F7_Ground_Beyond", new Vector2(860.5f, -1f), new Vector2(19f, 2f), GroundColor); // 벽 너머 (도끼로 넘어가는 곳)
-        Block(f7, "F7_Wall_Right", new Vector2(870.5f, 4f), new Vector2(1f, 10f), WallColor);
-
-        var enemies = new GameObject("F7_Enemies").transform;
-        enemies.SetParent(f7);
-        // 엘리트 크기: 주인공 어깨 높이
-        Vector2 eliteSize = new(0.75f, 1.45f);
-        (float x, DebuffDef def, Color c, string name)[] casters =
-        {
-            (809f, shackle, new Color(0.9f, 0.2f, 0.25f), "Caster_Shackle"),
-            (815f, bind, new Color(0.7f, 0.35f, 1f), "Caster_Bind"),
-            (821f, weight, new Color(0.55f, 0.5f, 0.45f), "Caster_Weight"),
-            (827f, bounty, new Color(0.95f, 0.4f, 0.1f), "Caster_Bounty"),
-            (833f, blind, new Color(0.25f, 0.25f, 0.28f), "Caster_Smoke"),
-        };
-        foreach (var (x, def, c, name) in casters)
-        {
-            var go = CreateEnemy(enemies, new Vector2(x, 0.75f), eliteSize, Color.Lerp(EnemyColor, c, 0.6f), name);
-            var a = go.AddComponent<EnemyAttacker>();
-            a.kind = EnemyAttacker.Kind.Ranged;
-            a.range = 7f;
-            a.verticalRange = 4f;
-            a.telegraphTime = 0.8f;
-            a.cooldown = 3.5f;
-            a.projectileSpeed = 8f;
-            a.projectileColor = c;
-            a.payload = def;
-        }
-        var thief = CreateEnemy(enemies, new Vector2(842f, 0.75f), eliteSize, new Color(0.85f, 0.7f, 0.25f), "Thief");
-        thief.GetComponent<EnemyHealth>().maxHp = 4;
-        var ta = thief.AddComponent<EnemyAttacker>();
-        ta.kind = EnemyAttacker.Kind.Melee;
-        ta.range = 1.4f;
-        ta.meleeReach = 1.8f;
-        ta.telegraphTime = 0.45f;
-        ta.cooldown = 1.2f;
-        ta.payload = loot;
-        thief.AddComponent<EnemyThief>().smokeDef = blind;
-
-        spawns[7] = Spawn(fields, "Spawn_7", new Vector2(803f, 0f));
     }
 
     // ───────────────────────── Assets / Settings ─────────────────────────

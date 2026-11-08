@@ -18,7 +18,10 @@ public class PlayerMotor : PlayerAbility
     public float superJumpChargeTime = 0.8f;
     [Tooltip("이 시간보다 짧게 누르면 일반 점프")]
     public float superJumpTapTime = 0.12f;
-    public float superJumpMaxHeight = 3.5f;
+    public float superJumpMaxHeight = 4.5f;
+    [Tooltip("가득 모아 뛰면(이 비율 이상) 최고점에서 잠깐 떠 있는다: 지금 내려찍으면 최대 높이라는 신호")]
+    [Range(0.5f, 1f)] public float superJumpHangThreshold = 0.95f;
+    public float superJumpHangTime = 0.35f;
 
     public bool Grounded { get; private set; }
     public float DefaultGravity { get; private set; }
@@ -29,6 +32,10 @@ public class PlayerMotor : PlayerAbility
     public float ApexY { get; private set; }
 
     float lastGroundedTime = -10f;
+    bool hangPending;   // 가득 모은 슈퍼 점프: 최고점에 닿으면 떠 있기 시작한다
+    float hangTimer;
+    /// <summary>슈퍼 점프 최고점에서 떠 있는 중 (내려찍기 최대 타이밍).</summary>
+    public bool Hanging => hangTimer > 0f;
     float momentumTimer, momentumDecel; // 관성 구간: 이 동안은 걷기 속도보다 빠르면 약한 감속으로 미끄러진다
 
     public float SuperJumpT => Mathf.Clamp01((StateTime - superJumpTapTime) / Mathf.Max(0.01f, superJumpChargeTime - superJumpTapTime));
@@ -44,6 +51,7 @@ public class PlayerMotor : PlayerAbility
     public void BeginStep(float dt)
     {
         momentumTimer -= dt;
+        UpdateHang(dt);
         Bounds b = col.bounds;
         var hit = Physics2D.BoxCast(new Vector2(b.center.x, b.min.y + 0.05f), new Vector2(b.size.x * 0.9f, 0.05f),
             0f, Vector2.down, 0.08f, P.groundMask);
@@ -63,6 +71,39 @@ public class PlayerMotor : PlayerAbility
         if (!now && Grounded) ApexY = transform.position.y; // 땅을 떠난 순간부터 최고점 추적
         Grounded = now;
         if (Grounded) lastGroundedTime = Time.time;
+    }
+
+    /// <summary>슈퍼 점프 최고점 떠 있기: 올라가다 멈추는 순간 시작, 시간이 다 되거나 다른 행동을 하면 끝난다.</summary>
+    void UpdateHang(float dt)
+    {
+        bool airControl = State == PlayerState.Idle || State == PlayerState.Move || State == PlayerState.Attack || State == PlayerState.Throw;
+        if (hangPending)
+        {
+            if (Grounded && rb.linearVelocity.y <= 0.1f || !airControl) { hangPending = false; return; }
+            if (rb.linearVelocity.y > 0f) return;
+            hangPending = false;
+            hangTimer = superJumpHangTime;
+            rb.gravityScale = 0f;
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.3f, 0f);
+            Vector2 feet = transform.position;
+            Effects.CircleWave(feet + Vector2.up * 0.9f, 1.4f, new Color(0.85f, 0.95f, 1f, 0.9f), 0.3f, 20);
+            Effects.Flash(feet, new Vector2(1.6f, 0.08f), Color.white, 0.2f);
+            return;
+        }
+        if (hangTimer <= 0f) return;
+        if (!airControl) { hangTimer = 0f; return; } // 도끼 돌진 등은 중력을 스스로 정한다
+        hangTimer -= dt;
+        rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
+        if (hangTimer <= 0f) EndHang();
+    }
+
+    /// <summary>떠 있기를 끝내고 중력을 되돌린다 (내려찍기를 시작할 때도 부른다).</summary>
+    public void EndHang()
+    {
+        hangPending = false;
+        if (hangTimer <= 0f && rb.gravityScale != 0f) return;
+        hangTimer = 0f;
+        rb.gravityScale = DefaultGravity;
     }
 
     /// <summary>낙하 속도와 최고점 기록을 지금 위치에서 다시 시작한다 (착지, 순간 이동한 뒤 등).</summary>
@@ -87,6 +128,8 @@ public class PlayerMotor : PlayerAbility
 
     public void ResetMotion(float y)
     {
+        hangPending = false;
+        hangTimer = 0f;
         rb.gravityScale = DefaultGravity;
         momentumTimer = 0f;
         ResetAirTracking(y);
@@ -153,6 +196,7 @@ public class PlayerMotor : PlayerAbility
             P.SetState(PlayerState.Idle);
             Launch(Mathf.Sqrt(2f * Gravity * height));
             if (t > 0.5f) CameraRig.Shake(0.1f * t, 0.12f);
+            hangPending = t >= superJumpHangThreshold;
         }
     }
 

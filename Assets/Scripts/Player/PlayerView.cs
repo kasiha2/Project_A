@@ -79,6 +79,7 @@ public class PlayerView : PlayerAbility
         if (shield.Hurt) return new Color(0.9f, 0.25f, 0.2f);
         Color c = State == PlayerState.Charge ? Color.Lerp(baseColor, chargeColor, P.Charge.ChargeLevel) : baseColor;
         if (shield.ParrySlashReady) c = Color.Lerp(c, new Color(1f, 0.97f, 0.85f), 0.35f + 0.25f * Mathf.Sin(Time.time * 30f));
+        if (Motor.Hanging) c = Color.Lerp(c, new Color(0.85f, 0.95f, 1f), 0.6f); // 슈퍼 점프 최고점: 지금 내려찍으면 최대
         return c;
     }
 

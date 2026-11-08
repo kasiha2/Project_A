@@ -9,24 +9,26 @@ public class MovementCombatTests : GameplayTestBase
     [UnityTest]
     public IEnumerator SuperJumpAndSlam_BreaksWeakFloor()
     {
-        // 2번 필드 약한 바닥(x 208~212, 위 0, 3칸 이상 내려찍기)
-        var weak = FindInScene("F2_WeakFloor (Slam 3+)");
-        yield return TeleportAndSettle(new Vector2(210f, 0f), 0.5f);
+        // 1번 필드 약한 바닥(x 122~126, 위 0, 3칸 이상 내려찍기)
+        var weak = FindInScene("F1_WeakFloor (Slam 3+)");
+        yield return TeleportAndSettle(new Vector2(124f, 0f), 0.5f);
 
         var charge = Input(); charge.jumpHeld = true;
         yield return Hold(1.0f, charge);                       // 서서 점프 키를 누르고 있으면 힘을 모은다
         Assert.AreEqual(PlayerState.SuperJumpCharge, player.State);
         float startY = player.transform.position.y;
         yield return Hold(0.1f, Input());                       // 떼면 뛴다
-        float t = 0f, apex = player.transform.position.y;
+        float t = 0f, apex = player.transform.position.y, hangTime = 0f;
         while (t < 2f && player.Rb.linearVelocity.y > -0.5f)
         {
             apex = Mathf.Max(apex, player.transform.position.y);
+            if (player.Motor.Hanging) hangTime += Time.deltaTime;
             t += Time.deltaTime;
             player.Input.Scripted = Input();
             yield return null;
         }
-        Assert.Greater(apex - startY, 3f, "슈퍼 점프는 3칸 넘게 뛰어야 한다");
+        Assert.Greater(apex - startY, 4.2f, "가득 모은 슈퍼 점프는 약 4.5칸");
+        Assert.Greater(hangTime, 0.2f, "가득 모으면 최고점에서 잠깐 떠 있어야 한다 (내려찍기 최대 타이밍)");
 
         var slam = Input(); slam.slam = true;
         yield return Tap(slam);
@@ -37,10 +39,10 @@ public class MovementCombatTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Pull_E_LandsOnAxePlatform()
     {
-        // 5번 필드 4구간: 구덩이 건너편 절벽(x 556, 위 1.8)에 도끼를 박고 E
-        yield return TeleportAndSettle(new Vector2(547f, 0f), 0.5f);
+        // 3번 필드: 구덩이 건너편 절벽(x 326, 위 1.8)에 도끼를 박고 E
+        yield return TeleportAndSettle(new Vector2(317f, 0f), 0.5f);
         float handY = player.hand.position.y;
-        yield return ThrowUntilStuck(() => new Vector2(565f, handY));
+        yield return ThrowUntilStuck(() => new Vector2(335f, handY));
         Assert.IsTrue(axe.IsStuckInWall, "절벽 옆면에 박혀야 한다");
 
         var e = Input(); e.pull = true;
@@ -56,30 +58,30 @@ public class MovementCombatTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Charge_IntoSolidWall_EmbedsThenExits()
     {
-        // 1번 필드: 왼쪽 부서지지 않는 벽(x 100)
-        yield return TeleportAndSettle(new Vector2(112f, 0f), 0.4f);
+        // 1번 필드: 높은 단(x 118, 높이 3.5: 꼭대기가 손에 닿지 않아 오를 수 없다)
+        yield return TeleportAndSettle(new Vector2(110f, 0f), 0.4f);
         bool embedded = false;
-        var s = Input(-1f); s.charge = true;
+        var s = Input(1f); s.charge = true;
         yield return Hold(3f, s, () => embedded |= player.State == PlayerState.WallStick);
         Assert.IsTrue(embedded, "빠르게 부딪히면 벽에 박혀야 한다");
         Assert.AreEqual(PlayerState.WallStick, player.State, "누르고 있던 방향키로는 바로 빠지지 않는다");
 
         yield return Hold(0.2f, Input());       // 한 번 떼고
-        yield return Hold(0.6f, Input(1f));     // 반대 방향으로 빠져나온다
+        yield return Hold(0.6f, Input(-1f));    // 반대 방향으로 빠져나온다
         Assert.AreNotEqual(PlayerState.WallStick, player.State);
         Assert.AreNotEqual(PlayerState.WallExit, player.State);
-        Assert.Greater(player.Col.bounds.min.x, 100f - 0.01f, "벽 밖으로 나와야 한다");
+        Assert.Less(player.Col.bounds.max.x, 118f + 0.01f, "벽 밖으로 나와야 한다");
     }
 
     [UnityTest]
     public IEnumerator MeleeCombo_ChainsThreeHits()
     {
-        // 3번 필드 오른쪽 적(328) 앞에서 좌클릭 세 번
-        yield return TeleportAndSettle(new Vector2(326.6f, 0f), 0.4f);
-        var target = EnemiesBetween(327f, 329f)[0];
+        // 1번 필드 허수아비(107) 앞에서 좌클릭 세 번
+        yield return TeleportAndSettle(new Vector2(105.3f, 0f), 0.4f);
+        var target = EnemiesBetween(106f, 108f)[0];
         int hp0 = target.Hp;
         var watch = new DeathWatch(new[] { target });
-        Vector2 aim = new(335f, 1f);
+        Vector2 aim = new(115f, 1f);
         bool sawThird = false;
         for (int i = 0; i < 3; i++)
         {
@@ -96,8 +98,8 @@ public class MovementCombatTests : GameplayTestBase
     [UnityTest]
     public IEnumerator AxeThrow_ReleaseReturnsToHand()
     {
-        yield return TeleportAndSettle(new Vector2(320f, 0f), 0.4f);
-        var hold = new PlayerInput.ScriptedInput { aimHeld = true, throwHeld = true, aimPoint = new Vector2(330f, 1.05f) };
+        yield return TeleportAndSettle(new Vector2(204f, 0f), 0.4f);
+        var hold = new PlayerInput.ScriptedInput { aimHeld = true, throwHeld = true, aimPoint = new Vector2(214f, 1.05f) };
         yield return Hold(0.35f, hold);
         Assert.AreEqual(AxeState.Flying, axe.State);
         yield return Hold(0.1f, Input());

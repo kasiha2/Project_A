@@ -22,6 +22,7 @@ public class PlayerSlam : PlayerAbility
 
     public void Begin()
     {
+        Motor.EndHang();
         P.SetState(PlayerState.Slam);
         landed = false;
         rb.linearVelocity = new Vector2(0f, -slamSpeed);

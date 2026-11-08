@@ -4,10 +4,10 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-/// <summary>대방패 (6번 필드: 근접 적 716 / 718, 투사체 적 704(뒤) / 732(앞)).</summary>
+/// <summary>대방패 (5번 필드: 근접 적 511 / 513, 투사체 적 501(뒤) / 527(앞), 시작 507).</summary>
 public class ShieldTests : GameplayTestBase
 {
-    static readonly Vector2 Right = new(730f, 1f), Left = new(700f, 1f);
+    static readonly Vector2 Right = new(530f, 1f), Left = new(496f, 1f);
 
     int hits, guarded, parried;
 
@@ -39,7 +39,7 @@ public class ShieldTests : GameplayTestBase
     [UnityTest]
     public IEnumerator BackShield_BlocksAttacksFromBehind()
     {
-        yield return Begin(new Vector2(712f, 0f)); // 오른쪽을 본다: 704의 투사체 적이 뒤
+        yield return Begin(new Vector2(507f, 0f)); // 오른쪽을 본다: 501의 투사체 적이 뒤
         Assert.AreEqual(ShieldPosition.Back, player.Shield.shieldPosition);
         yield return Hold(4f, Input(0f, Right));
         Assert.Greater(guarded, 0, "뒤에서 온 투사체가 한 번은 와서 막혀야 한다");
@@ -49,7 +49,7 @@ public class ShieldTests : GameplayTestBase
     [UnityTest]
     public IEnumerator Guard_BlocksFrontMelee_AndSlowsWalkTo70Percent()
     {
-        yield return Begin(new Vector2(714.6f, 0f));
+        yield return Begin(new Vector2(509.6f, 0f));
         yield return SwitchToHand(Right);
         player.Shield.Defended -= Count;
         int frontHits = 0, frontGuards = 0;
@@ -78,9 +78,9 @@ public class ShieldTests : GameplayTestBase
     [UnityTest]
     public IEnumerator MeleeParry_StunsNearbyEnemies_AndParrySlashKillsThem()
     {
-        yield return Begin(new Vector2(714.6f, 0f));
+        yield return Begin(new Vector2(509.6f, 0f));
         yield return SwitchToHand(Right);
-        var melee = EnemiesBetween(715f, 719f);
+        var melee = EnemiesBetween(510f, 514f);
         Assert.AreEqual(2, melee.Length);
 
         // 근접 적의 예고가 끝나 갈 때 우클릭 탭
@@ -105,9 +105,9 @@ public class ShieldTests : GameplayTestBase
     [UnityTest]
     public IEnumerator ProjectileParry_ReflectsToTheShooter()
     {
-        yield return Begin(new Vector2(710f, 0f));
+        yield return Begin(new Vector2(507f, 0f));
         yield return SwitchToHand(Left);
-        var shooter = EnemiesBetween(703f, 705f).Single();
+        var shooter = EnemiesBetween(500.5f, 501.5f).Single();
         int hp0 = shooter.Hp;
         bool tapped = false;
         float t = 0f;

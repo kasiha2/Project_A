@@ -2,17 +2,19 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 시험용 필드 이동. 숫자 1~5 = 튜토리얼 필드 (5 = 종합 코스), 6 = 방패 시험장, 7 = 디버프 시험장, 0 = 기본 코스.
+/// 시험 필드 이동. 숫자 1~6 = 기술 모음 (1 이동·평타·슈퍼 점프 / 2 관성 돌진 / 3 도끼 기본 / 4 도끼 고급 / 5 방패와 적 / 6 디버프), 7 = 종합 교장.
 /// 숫자 키를 누르면 씬을 다시 불러와 모든 필드를 초기화한 뒤 그 필드에서 시작한다.
-/// R로 재시작해도 마지막으로 이동한 필드에서 다시 시작한다.
+/// 봉인되면 마지막으로 이동한 필드에서 다시 시작한다 (RestartCurrent).
 /// </summary>
 public class FieldTeleporter : MonoBehaviour
 {
     public PlayerController player;
-    [Tooltip("0 = 기본 코스, 1~3 = 튜토리얼 필드")]
+    [Tooltip("1~7번 필드 시작 지점 (0은 비워 둔다)")]
     public Transform[] spawns;
 
     static int lastField = -1; // 씬을 다시 불러와도 유지
+    static readonly Key[] DigitKeys = { Key.Digit0, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 };
+    static readonly Key[] NumpadKeys = { Key.Numpad0, Key.Numpad1, Key.Numpad2, Key.Numpad3, Key.Numpad4, Key.Numpad5, Key.Numpad6, Key.Numpad7, Key.Numpad8, Key.Numpad9 };
     static FieldTeleporter instance;
 
     void Awake() => instance = this;
@@ -33,14 +35,9 @@ public class FieldTeleporter : MonoBehaviour
     {
         var kb = Keyboard.current;
         if (kb == null) return;
-        if (kb.digit0Key.wasPressedThisFrame || kb.numpad0Key.wasPressedThisFrame) SwitchField(0);
-        if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) SwitchField(1);
-        if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) SwitchField(2);
-        if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) SwitchField(3);
-        if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) SwitchField(4);
-        if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) SwitchField(5);
-        if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) SwitchField(6);
-        if (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame) SwitchField(7);
+        // 1 ~ 7: 시험 필드 (누르면 그 필드를 처음부터)
+        for (int i = 1; i < spawns.Length && i < DigitKeys.Length; i++)
+            if (kb[DigitKeys[i]].wasPressedThisFrame || kb[NumpadKeys[i]].wasPressedThisFrame) SwitchField(i);
     }
 
     /// <summary>
