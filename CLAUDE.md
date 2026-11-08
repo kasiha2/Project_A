@@ -181,6 +181,24 @@ Unity 2D 액션 플랫포머. 기말 프로젝트(개인 참여)로 제작하며
 
 - 적끼리 충돌 (2026-11-08 사용자 제기, 보류): 한 번의 공격에 여러 잡몹이 썰려 나가는 쾌감을 위해 평소에는 적끼리 충돌이 없는 편이 좋다. 하지만 돌진할 때는 적이 많다는 것을 보여 주도록 지금의 더미 3명 정도 간격으로 퍼져 있어야 하고, 벽 앞에서는 여전히 충돌이 사라지며 한꺼번에 찌부되는 표현을 유지하고 싶다.
 
+## 코드 구조 (2026-11-08 개편)
+
+기능별로 컴포넌트를 나누고, 새 기능도 같은 방식으로 붙인다. 유지보수, 확장, 최적화를 함께 고려한다(사용자 선호).
+
+- 플레이어 (`Assets/Scripts/Player`)
+  - `PlayerController`: 상태 머신(`PlayerState`), 기능 연결, 행동 시작 판단(`TryStartActions`), 리스폰. 다른 기능은 `PlayerController`의 속성(`Input`, `Motor`, `Plow`, `Charge`, `Melee`, `Slam`, `AxeSkills`, `WallStick`, `Shield`, `View`)으로 찾는다. 기능 컴포넌트는 `RequireComponent`로 자동으로 붙는다.
+  - `PlayerInput`(입력, 자동 테스트 입력 `Scripted`), `PlayerMotor`(걷기, 점프, 착지, 관성), `PlayerPlow`(돌진에 휘말린 적, 압사, 날리기), `PlayerCharge`(관성 돌진), `PlayerMelee`(평타), `PlayerSlam`(내려찍기, 착지 충격파), `PlayerAxeSkills`(던지기, E, Q), `PlayerWallStick`(벽 박힘, 가장자리 잡기), `PlayerShield`(대방패), `PlayerView`(외형). 공통 바탕은 `PlayerAbility`.
+  - 행동 제한: `PlayerModifiers` + `IPlayerModifier`. 방패의 가드와 전환이 이것으로 점프, 돌진 등을 막고 이동 속도를 바꾼다. 디버프도 같은 방식으로 붙이면 기능 코드를 고치지 않아도 된다.
+  - 적 공격 결과: `PlayerShield.Defended` 이벤트(피격 / 가드 / 패링). 디버프는 여기서 피격일 때 붙인다.
+  - 도끼: `Axe`(상태, 비행, 박힘, 귀환), `AxeChain`(관절 경로), `AxeChainView`(사슬 그리기)
+- 적 (`Assets/Scripts/Enemy`): `Enemy`(중심, 피격, 스턴, 공격 예고), `EnemyMotor`(밀림, 날림, 충돌), `EnemyHealth`(체력, 죽음, 다시 나타남), `EnemyView`(색), `EnemyAttacker`(시험용 공격), `Projectile`
+- 공용 (`Assets/Scripts/Core`, `Combat`)
+  - `Phys`: 물리 질의 공용 버퍼. `Physics2D.*All`을 쓰지 않는다. 결과는 같은 종류의 다음 질의 전까지만 유효하다.
+  - `Layers`: 레이어 번호와 마스크
+  - `Effects` + `FxPiece`: 섬광, 파편 등 짧게 사는 이펙트는 풀로 재사용
+  - `AttackData` / `AttackSet`: 공격 수치 ScriptableObject(`Assets/Settings/Data/PlayerAttacks.asset`). 코드 기본값을 바꿔도 이미 있는 에셋에는 반영되지 않으니 에셋 값을 고친다.
+- 적 수치 ScriptableObject는 적 AI를 만들 때 함께 분리한다.
+
 ## 구현 방향
 
 - 플레이어: Rigidbody2D 이동, Raycast 바닥 판정, 열거형 상태 머신(Idle, Move, Attack, Charge, Guard, Throw, Sealed). 공격 중 슈퍼아머, 입력 버퍼로 콤보 연결.
@@ -212,7 +230,7 @@ Unity 2D 액션 플랫포머. 기말 프로젝트(개인 참여)로 제작하며
 
 ## 자동 테스트 (회귀 방지)
 
-- `Assets/Tests`(어셈블리 `Anathema.Tests`)의 PlayMode 테스트. 프로토타입 씬을 불러와 자동 입력(`PlayerController.scripted`)으로 돌진 압사, 부서지는 벽, 도끼 조종과 관절, 방패를 시험한다(약 40초).
+- `Assets/Tests`(어셈블리 `Anathema.Tests`)의 PlayMode 테스트 16개. 프로토타입 씬을 불러와 자동 입력(`PlayerInput.Scripted`)으로 돌진 압사, 부서지는 벽, 도끼 조종과 관절, 방패, 슈퍼 점프와 내려찍기, E, 벽 박힘, 평타 콤보, 도끼 회수를 시험한다(약 50초).
 - 기능을 고치거나 구조를 바꾼 뒤에는 반드시 돌려서 모두 통과하는지 확인한다. 동작을 일부러 바꿨다면 테스트도 같이 고친다.
 - 실행: Window > General > Test Runner > PlayMode > Run All. MCP로 연달아 돌리면 테스트가 0개로 잡힐 때가 있는데, 스크립트 새로고침(컴파일) 뒤 다시 돌리면 된다.
 - 어셈블리: 게임 코드 `Anathema`(Assets/Scripts), 에디터 코드 `Anathema.Editor`(Assets/Editor), 테스트 `Anathema.Tests`.

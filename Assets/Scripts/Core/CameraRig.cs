@@ -45,7 +45,7 @@ public class CameraRig : MonoBehaviour
         {
             Vector3 goal;
             float smooth = smoothTime;
-            if (target.AimMode && cam)
+            if (target.Input.AimMode && cam)
                 goal = AimGoal(out smooth);
             else
                 goal = target.transform.position + (Vector3)offset + Vector3.right * (target.Facing * lookAhead);
@@ -79,8 +79,8 @@ public class CameraRig : MonoBehaviour
         // 마우스의 화면 위치 (-1 ~ 1). 자동 테스트 중이면 조준 지점을 화면 위치로 바꿔 쓴다
         Vector2 vp;
         var mouse = UnityEngine.InputSystem.Mouse.current;
-        if (target.scripted.HasValue || mouse == null)
-            vp = cam.WorldToViewportPoint(target.AimPoint);
+        if (target.Input.Scripted.HasValue || mouse == null)
+            vp = cam.WorldToViewportPoint(target.Input.AimPoint);
         else
             vp = cam.ScreenToViewportPoint(mouse.position.ReadValue());
         Vector2 n = new(Mathf.Clamp((vp.x - 0.5f) * 2f, -1f, 1f), Mathf.Clamp((vp.y - 0.5f) * 2f, -1f, 1f));

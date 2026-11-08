@@ -1,13 +1,13 @@
 using UnityEngine;
 
 /// <summary>
-/// 방패 시험용 단순 공격 (EnemyDummy에 붙인다). 3~4주차 적 AI의 바탕.
+/// 방패 시험용 단순 공격 (Enemy에 붙인다). 3~4주차 적 AI의 바탕.
 /// 대기 → (주인공이 사거리 안) 공격 예고(몸이 노랗게) → 공격 → 쿨다운.
 /// 맞거나 밀리거나 스턴되면 예고가 끊긴다.
 /// - Melee: 바로 앞을 내려친다. 예고가 끝날 때 주인공이 아직 닿는 거리면 공격이 들어간다.
 /// - Ranged: 주인공 쪽으로 투사체를 쏜다.
 /// </summary>
-[RequireComponent(typeof(EnemyDummy))]
+[RequireComponent(typeof(Enemy))]
 public class EnemyAttacker : MonoBehaviour
 {
     public enum Kind { Melee, Ranged }
@@ -26,22 +26,19 @@ public class EnemyAttacker : MonoBehaviour
     public float projectileSpeed = 9f;
     public int reflectedDamage = 3;
 
-    EnemyDummy self;
-    PlayerController player;
-    Collider2D col;
+    Enemy self;
     float timer;
     bool winding;
 
     void Awake()
     {
-        self = GetComponent<EnemyDummy>();
-        col = GetComponent<Collider2D>();
+        self = GetComponent<Enemy>();
         timer = Random.Range(0.3f, cooldown); // 여럿이 한꺼번에 치지 않게 엇갈린다
     }
 
     void Update()
     {
-        if (!player) player = FindAnyObjectByType<PlayerController>();
+        var player = PlayerController.Current;
         if (!player) return;
 
         if (!self.CanAct)
@@ -52,9 +49,8 @@ public class EnemyAttacker : MonoBehaviour
             return;
         }
 
-        Vector2 me = col.bounds.center;
-        Vector2 target = player.GetComponent<Collider2D>().bounds.center;
-        Vector2 to = target - me;
+        Vector2 me = self.Col.bounds.center;
+        Vector2 to = (Vector2)player.Col.bounds.center - me;
         bool inRange = Mathf.Abs(to.x) <= range && Mathf.Abs(to.y) <= verticalRange;
 
         timer -= Time.deltaTime;
@@ -82,7 +78,7 @@ public class EnemyAttacker : MonoBehaviour
             Vector2 strikePoint = me + new Vector2(Mathf.Sign(to.x) * 0.9f, 0.2f);
             Effects.Flash(strikePoint, new Vector2(1.4f, 1.2f), new Color(1f, 0.4f, 0.3f, 0.5f), 0.08f);
             if (Mathf.Abs(to.x) <= meleeReach && Mathf.Abs(to.y) <= verticalRange)
-                player.ReceiveAttack(new EnemyAttack { origin = me, projectile = false, source = self });
+                player.Shield.ReceiveAttack(new EnemyAttack { origin = me, projectile = false, source = self });
         }
         else
         {

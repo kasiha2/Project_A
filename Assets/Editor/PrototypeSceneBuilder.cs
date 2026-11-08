@@ -351,6 +351,8 @@ public static class PrototypeSceneBuilder
         pc.body = body;
         pc.groundMask = 1 << GroundLayer;
         pc.hittableMask = (1 << GroundLayer) | (1 << EnemyLayer);
+        // 기능 컴포넌트(PlayerInput, PlayerMotor 등)는 PlayerController의 RequireComponent로 함께 붙는다
+        pc.GetComponent<PlayerMelee>().attacks = EnsureAttackSet();
         return pc;
     }
 
@@ -384,7 +386,7 @@ public static class PrototypeSceneBuilder
 
     static GameObject CreateEnemy(Transform parent, Vector2 center)
     {
-        var go = new GameObject("Enemy_Dummy") { layer = EnemyLayer };
+        var go = new GameObject("Enemy") { layer = EnemyLayer };
         go.transform.SetParent(parent);
         go.transform.position = center;
 
@@ -400,8 +402,8 @@ public static class PrototypeSceneBuilder
         box.sharedMaterial = noFriction;
 
         var body = Part(go.transform, "Body", Vector2.zero, new Vector2(0.8f, 1.6f), EnemyColor, 5);
-        var dummy = go.AddComponent<EnemyDummy>();
-        dummy.body = body;
+        go.AddComponent<Enemy>(); // EnemyMotor, EnemyHealth, EnemyView가 함께 붙는다
+        go.GetComponent<EnemyView>().body = body;
         return go;
     }
 
@@ -442,6 +444,20 @@ public static class PrototypeSceneBuilder
             importer.SaveAndReimport();
         }
         return AssetDatabase.LoadAssetAtPath<Sprite>(SpritePath);
+    }
+
+    const string AttackSetPath = "Assets/Settings/Data/PlayerAttacks.asset";
+
+    /// <summary>주인공 공격 수치 에셋. 이미 있으면 그대로 쓴다 (밸런스 조정한 값을 덮어쓰지 않는다).</summary>
+    static AttackSet EnsureAttackSet()
+    {
+        var set = AssetDatabase.LoadAssetAtPath<AttackSet>(AttackSetPath);
+        if (set) return set;
+        Directory.CreateDirectory(Path.GetDirectoryName(AttackSetPath));
+        set = ScriptableObject.CreateInstance<AttackSet>();
+        AssetDatabase.CreateAsset(set, AttackSetPath);
+        AssetDatabase.SaveAssets();
+        return set;
     }
 
     static PhysicsMaterial2D EnsureNoFriction()

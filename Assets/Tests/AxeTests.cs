@@ -33,7 +33,7 @@ public class AxeTests : GameplayTestBase
         Vector2 cursor = new(533f, 3f);
         float turned = 0f;
         Vector2 prevPos = axe.transform.position, prevDir = Vector2.zero;
-        var s = new PlayerController.ScriptedInput { aimHeld = true, throwHeld = true, aimPoint = cursor };
+        var s = new PlayerInput.ScriptedInput { aimHeld = true, throwHeld = true, aimPoint = cursor };
         yield return Hold(0.9f, s, () =>
         {
             Vector2 pos = axe.transform.position;

@@ -29,21 +29,21 @@ public abstract class GameplayTestBase
     [UnityTearDown]
     public IEnumerator Cleanup()
     {
-        if (player) player.scripted = null;
+        if (player) player.Input.Scripted = null;
         yield return null;
     }
 
     // ── 입력 ──
 
-    protected static PlayerController.ScriptedInput Input(float move = 0f, Vector2 aim = default) => new() { move = move, aimPoint = aim };
+    protected static PlayerInput.ScriptedInput Input(float move = 0f, Vector2 aim = default) => new() { move = move, aimPoint = aim };
 
     /// <summary>입력을 t초 동안 유지한다. 매 프레임 modify로 바꿀 수 있다.</summary>
-    protected IEnumerator Hold(float t, PlayerController.ScriptedInput s, System.Action onFrame = null)
+    protected IEnumerator Hold(float t, PlayerInput.ScriptedInput s, System.Action onFrame = null)
     {
         float e = 0f;
         while (e < t)
         {
-            player.scripted = s;
+            player.Input.Scripted = s;
             onFrame?.Invoke();
             e += Time.deltaTime;
             yield return null;
@@ -54,9 +54,9 @@ public abstract class GameplayTestBase
     /// 한 번 누르는 버튼(공격, E, Q, R 등): 한 프레임 넣어 Update가 읽게 하고,
     /// 행동은 FixedUpdate에서 시작되므로 물리 스텝이 한 번 지날 때까지 기다린다.
     /// </summary>
-    protected IEnumerator Tap(PlayerController.ScriptedInput s)
+    protected IEnumerator Tap(PlayerInput.ScriptedInput s)
     {
-        player.scripted = s;
+        player.Input.Scripted = s;
         yield return null;
         yield return new WaitForFixedUpdate();
     }
@@ -67,11 +67,11 @@ public abstract class GameplayTestBase
         float t = 0f;
         while (axe.State != AxeState.Stuck && t < timeout)
         {
-            player.scripted = new PlayerController.ScriptedInput { aimHeld = true, throwHeld = true, aimPoint = aimAt() };
+            player.Input.Scripted = new PlayerInput.ScriptedInput { aimHeld = true, throwHeld = true, aimPoint = aimAt() };
             t += Time.deltaTime;
             yield return null;
         }
-        player.scripted = Input();
+        player.Input.Scripted = Input();
         yield return null;
         Assert.AreEqual(AxeState.Stuck, axe.State, "도끼가 박히지 않았다");
     }
@@ -84,12 +84,12 @@ public abstract class GameplayTestBase
         yield return Hold(settle, Input());
     }
 
-    protected static EnemyDummy[] EnemiesBetween(float x0, float x1) =>
-        Object.FindObjectsByType<EnemyDummy>()
+    protected static Enemy[] EnemiesBetween(float x0, float x1) =>
+        Object.FindObjectsByType<Enemy>()
             .Where(e => e.transform.position.x > x0 && e.transform.position.x < x1)
             .OrderBy(e => e.transform.position.x).ToArray();
 
-    protected static void Place(EnemyDummy e, Vector2 center)
+    protected static void Place(Enemy e, Vector2 center)
     {
         e.transform.position = center;
         e.GetComponent<Rigidbody2D>().position = center;
@@ -101,9 +101,9 @@ public abstract class GameplayTestBase
     /// <summary>적이 한 번이라도 죽었는지 지켜본다 (죽은 적은 잠시 뒤 다시 나타나므로).</summary>
     protected sealed class DeathWatch
     {
-        readonly EnemyDummy[] enemies;
+        readonly Enemy[] enemies;
         readonly bool[] died;
-        public DeathWatch(EnemyDummy[] es) { enemies = es; died = new bool[es.Length]; }
+        public DeathWatch(Enemy[] es) { enemies = es; died = new bool[es.Length]; }
         public void Tick() { for (int i = 0; i < enemies.Length; i++) if (!enemies[i].Alive) died[i] = true; }
         public int DeadCount => died.Count(d => d);
     }

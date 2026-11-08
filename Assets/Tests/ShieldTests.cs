@@ -21,7 +21,7 @@ public class ShieldTests : GameplayTestBase
     IEnumerator Begin(Vector2 feet)
     {
         hits = guarded = parried = 0;
-        player.Defended += Count;
+        player.Shield.Defended += Count;
         yield return TeleportAndSettle(feet, 0.3f);
     }
 
@@ -29,18 +29,18 @@ public class ShieldTests : GameplayTestBase
     {
         var r = Input(0f, aim); r.shieldSwitch = true;
         yield return Tap(r);
-        Assert.IsTrue(player.ShieldSwitching, "R을 누르면 전환 동작이 시작되어야 한다");
-        yield return Hold(player.shieldSwitchTime + 0.15f, Input(0f, aim));
-        Assert.AreEqual(ShieldPosition.Hand, player.shieldPosition);
+        Assert.IsTrue(player.Shield.Switching, "R을 누르면 전환 동작이 시작되어야 한다");
+        yield return Hold(player.Shield.shieldSwitchTime + 0.15f, Input(0f, aim));
+        Assert.AreEqual(ShieldPosition.Hand, player.Shield.shieldPosition);
     }
 
-    static PlayerController.ScriptedInput Guard(float move, Vector2 aim) => new() { move = move, aimPoint = aim, shieldHeld = true };
+    static PlayerInput.ScriptedInput Guard(float move, Vector2 aim) => new() { move = move, aimPoint = aim, shieldHeld = true };
 
     [UnityTest]
     public IEnumerator BackShield_BlocksAttacksFromBehind()
     {
         yield return Begin(new Vector2(712f, 0f)); // 오른쪽을 본다: 704의 투사체 적이 뒤
-        Assert.AreEqual(ShieldPosition.Back, player.shieldPosition);
+        Assert.AreEqual(ShieldPosition.Back, player.Shield.shieldPosition);
         yield return Hold(4f, Input(0f, Right));
         Assert.Greater(guarded, 0, "뒤에서 온 투사체가 한 번은 와서 막혀야 한다");
         Assert.AreEqual(0, hits, "등 방패가 뒤 공격을 막아야 한다");
@@ -51,16 +51,16 @@ public class ShieldTests : GameplayTestBase
     {
         yield return Begin(new Vector2(714.6f, 0f));
         yield return SwitchToHand(Right);
-        player.Defended -= Count;
+        player.Shield.Defended -= Count;
         int frontHits = 0, frontGuards = 0;
         System.Action<EnemyAttack, DefenseResult> front = (a, r) =>
         {
             if (a.projectile) return; // 뒤에서 오는 투사체는 손에 든 방패로 못 막는다 (정상)
             if (r == DefenseResult.Hit) frontHits++; else frontGuards++;
         };
-        player.Defended += front;
+        player.Shield.Defended += front;
         yield return Hold(3f, Guard(0f, Right));
-        Assert.IsTrue(player.Guarding);
+        Assert.IsTrue(player.Shield.Guarding);
         Assert.Greater(frontGuards, 0, "근접 공격이 한 번은 와서 막혀야 한다");
         Assert.AreEqual(0, frontHits, "정면 근접 공격은 가드에 막혀야 한다");
 
@@ -70,9 +70,9 @@ public class ShieldTests : GameplayTestBase
             t += Time.deltaTime;
             if (t > 0.6f) maxVx = Mathf.Max(maxVx, Mathf.Abs(player.GetComponent<Rigidbody2D>().linearVelocity.x));
         });
-        Assert.AreEqual(player.walkSpeed * player.guardMoveRatio, maxVx, 0.15f, "가드 중 이동은 평소의 70%");
+        Assert.AreEqual(player.Motor.walkSpeed * player.Shield.guardMoveRatio, maxVx, 0.15f, "가드 중 이동은 평소의 70%");
         Assert.AreEqual(1, player.Facing, "뒷걸음질 쳐도 방패는 마우스 쪽을 향한다");
-        player.Defended -= front;
+        player.Shield.Defended -= front;
     }
 
     [UnityTest]
@@ -85,13 +85,13 @@ public class ShieldTests : GameplayTestBase
 
         // 근접 적의 예고가 끝나 갈 때 우클릭 탭
         float t = 0f;
-        while (t < 6f && !player.ParrySlashReady)
+        while (t < 6f && !player.Shield.ParrySlashReady)
         {
-            player.scripted = new PlayerController.ScriptedInput { aimPoint = Right, shieldHeld = melee.Any(e => e.telegraph > 0.8f) };
+            player.Input.Scripted = new PlayerInput.ScriptedInput { aimPoint = Right, shieldHeld = melee.Any(e => e.telegraph > 0.8f) };
             t += Time.deltaTime;
             yield return null;
         }
-        Assert.IsTrue(player.ParrySlashReady, "근접 패링에 성공해야 한다");
+        Assert.IsTrue(player.Shield.ParrySlashReady, "근접 패링에 성공해야 한다");
         Assert.IsTrue(melee.All(e => e.Stunned), "충격파에 근접 적 2명이 스턴되어야 한다");
 
         yield return Tap(Input(0f, Right));
@@ -116,7 +116,7 @@ public class ShieldTests : GameplayTestBase
             var pr = Object.FindObjectsByType<Projectile>().FirstOrDefault();
             bool near = !tapped && pr && Mathf.Abs(pr.transform.position.x - player.transform.position.x) < 1.6f;
             if (near) tapped = true;
-            player.scripted = new PlayerController.ScriptedInput { aimPoint = Left, shieldHeld = near };
+            player.Input.Scripted = new PlayerInput.ScriptedInput { aimPoint = Left, shieldHeld = near };
             t += Time.deltaTime;
             yield return null;
         }
