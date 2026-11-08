@@ -40,6 +40,9 @@ public class Axe : MonoBehaviour
     public float steerTurnRate = 900f;
     [Tooltip("마우스에 이만큼 가까워지면 더 꺾지 않고 지금 방향으로 계속 날아간다")]
     public float steerArriveRadius = 0.6f;
+    [Tooltip("마우스가 진행 방향에서 이 각도 안(앞쪽)에 있을 때만 방향을 튼다. 도끼는 늘 앞으로 나아가고 마우스는 궤도만 고친다 " +
+             "(마우스를 지나치면 그대로 직진해서, 마우스 주위를 빙빙 돌지 않는다)")]
+    [Range(10f, 89f)] public float steerMaxAngle = 80f;
 
     [Header("Return")]
     [Tooltip("사슬 경로를 따라 돌아오는 속도")]
@@ -167,14 +170,16 @@ public class Axe : MonoBehaviour
             return;
         }
 
-        // 조종: 조준 모드에서 던지기를 누르고 있으면 마우스 쪽으로 방향을 튼다
+        // 조종: 조준 모드에서 던지기를 누르고 있으면 마우스 쪽으로 방향을 튼다.
+        // 도끼는 늘 앞으로 나아가고, 마우스가 진행 방향 앞쪽(steerMaxAngle 안)에 있을 때만 궤도를 고친다.
+        // 마우스를 지나쳐 옆/뒤에 두게 되면 그대로 직진한다 (마우스 주위를 빙빙 돌지 않는다).
         if (owner.SteeringAxe)
         {
             Vector2 toAim = owner.AimPoint - (Vector2)transform.position;
-            if (toAim.magnitude > steerArriveRadius)
+            float cur = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+            float want = Mathf.Atan2(toAim.y, toAim.x) * Mathf.Rad2Deg;
+            if (toAim.magnitude > steerArriveRadius && Mathf.Abs(Mathf.DeltaAngle(cur, want)) <= steerMaxAngle)
             {
-                float cur = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-                float want = Mathf.Atan2(toAim.y, toAim.x) * Mathf.Rad2Deg;
                 float next = Mathf.MoveTowardsAngle(cur, want, steerTurnRate * dt);
                 dir = new Vector2(Mathf.Cos(next * Mathf.Deg2Rad), Mathf.Sin(next * Mathf.Deg2Rad));
             }
@@ -336,15 +341,20 @@ public class Axe : MonoBehaviour
         // 도끼가 박힌 벽도 무시하지 않는다: 사슬이 그 벽의 모서리를 감고 넘어온 뒤 같은 벽에 박히면
         // 그 모서리 관절은 유지되어야 한다. (도끼 위치는 벽 표면에서 반지름만큼 떨어져 있어 박힌 자리에 걸리지 않는다)
         Collider2D stuckIn = null;
+        // 손이 지형 속에 들어가 있으면(관절에 도착한 직후 등) 손에서 쏜 직선은 그 지형을 못 본다.
+        // 그 상태로 판정하면 감긴 관절이 풀렸다가 엉뚱한 자리에 다시 생기므로, 손을 쓰는 판정은 이번 프레임 건너뛴다.
+        bool handInside = PointInSolid(hand);
 
         // 도끼 쪽 풀기: 바로 앞 관절을 건너뛰어도 곧게 보이면 그 관절은 필요 없다
         for (int guard = 0; guard < 4 && joints.Count > 0; guard++)
         {
+            if (handInside && joints.Count < 2) break;
             Vector2 prev = joints.Count >= 2 ? joints[^2] : hand;
             if (LineBlocked(prev, axePos, stuckIn).collider) break;
             joints.RemoveAt(joints.Count - 1);
             jointColliders.RemoveAt(jointColliders.Count - 1);
         }
+        if (handInside) return;
         // 플레이어 쪽 풀기
         for (int guard = 0; guard < 4 && joints.Count > 0; guard++)
         {
@@ -377,16 +387,28 @@ public class Axe : MonoBehaviour
         }
     }
 
+    /// <summary>점이 지형(한쪽 방향 발판과 트리거 제외) 속에 있는가.</summary>
+    bool PointInSolid(Vector2 p)
+    {
+        foreach (var c in Physics2D.OverlapPointAll(p, groundMask))
+            if (!c.isTrigger && !c.usedByEffector) return true;
+        return false;
+    }
+
     void ClearJoints()
     {
         joints.Clear();
         jointColliders.Clear();
     }
 
-    /// <summary>플레이어가 첫 관절에 도착했다: 그 관절을 지운다.</summary>
-    public void ConsumeFirstJoint()
+    /// <summary>
+    /// 플레이어가 관절(at)에 도착했다: 첫 관절이 그 관절이면 지운다.
+    /// 돌진하는 동안 사슬이 곧게 펴져 그 관절이 이미 풀렸으면 아무것도 지우지 않는다
+    /// (다음 관절을 잘못 지우면 사슬이 다시 감기며 엉뚱한 자리에 관절이 생긴다).
+    /// </summary>
+    public void ConsumeJointAt(Vector2 at)
     {
-        if (joints.Count == 0) return;
+        if (joints.Count == 0 || (joints[0] - at).sqrMagnitude > 0.04f) return;
         joints.RemoveAt(0);
         jointColliders.RemoveAt(0);
     }

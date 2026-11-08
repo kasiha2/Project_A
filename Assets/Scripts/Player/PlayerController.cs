@@ -545,8 +545,9 @@ public class PlayerController : MonoBehaviour
             return;
         }
         // E(발판 서기)는 사슬이 지형에 걸려 관절이 생기면 쓸 수 없다 (Q로 관절까지 날아가야 한다)
-        if (pullLatch && axe.State == AxeState.Stuck && axe.JointCount == 0) { StartPull(); return; }
-        if (axeDashLatch && axe.State == AxeState.Stuck) { StartAxeDash(); return; }
+        // 바닥/천장에 박힌 도끼에는 E, Q가 반응하지 않는다 (벽에 박힌 도끼만 발판과 돌진 대상이 된다)
+        if (pullLatch && axe.IsStuckInWall && axe.JointCount == 0) { StartPull(); return; }
+        if (axeDashLatch && axe.IsStuckInWall) { StartAxeDash(); return; }
         if (chargeHeld && grounded && moveInput != 0f) StartCharge();
     }
 
@@ -594,6 +595,7 @@ public class PlayerController : MonoBehaviour
         plowDirX = dirX;
         plowCanBreak = canBreakWalls;
         plowSpeed = 0f;
+        plowBrokeWall = false;
     }
 
     /// <summary>이 벽이 이번 돌진을 막는가 (부술 수 있는 벽이면 막지 않는다).</summary>
@@ -682,6 +684,7 @@ public class PlayerController : MonoBehaviour
         int dirX = dir.x >= 0f ? 1 : -1;
         plowDirX = dirX;
         plowSpeed = speed;
+        if (Mathf.Abs(dir.x) > 0.5f) DropEnemiesBehind(dirX); // 거의 수직으로 날 때는 좌우 앞뒤를 가리지 않는다
         Bounds b = col.bounds;
         float frontX = b.center.x + dirX * b.extents.x;
         // 몸 중심부터 몸통 앞면(+약간)까지 덮는 상자: 도끼 끝이 아니라 몸이 닿은 적부터 밀린다
@@ -751,21 +754,42 @@ public class PlayerController : MonoBehaviour
     // ── 벽 앞 더미: 벽에 닿은 적은 다른 적과의 충돌이 사라지고 벽 앞에 겹겹이 쌓인다 ──
     readonly HashSet<EnemyDummy> compressing = new();
 
-    /// <summary>휘말린 적 가운데 막는 벽에 닿은 적을 더미에 넣는다 (다른 적과 충돌 끔).</summary>
+    Collider2D pileWall;      // 더미가 쌓인 벽
+    bool plowBrokeWall;       // 이번 스텝에 더미 너머 벽을 부쉈다 (관성 돌진 감속용)
+
+    /// <summary>
+    /// 휘말린 적 가운데 벽에 닿은 적을 더미에 넣는다 (다른 적과 충돌 끔).
+    /// 부서지는 벽 앞에도 쌓는다: 적이 벽에 막혀 플레이어 몸 뒤로 밀려나지 않게. 플레이어가 더미에 닿는 순간
+    /// 막는 벽이면 압사, 이번 돌진으로 부술 수 있는 벽이면 벽을 부수고 적을 계속 밀고 간다(UpdateCompress).
+    /// </summary>
     void PinCarriedAtWall(int dirX)
     {
         foreach (var e in carried)
         {
             if (!e || !e.Alive || compressing.Contains(e)) continue;
             float wall = e.WallDistance(dirX, groundMask, carryRange, out Collider2D wallCol);
-            if (wall <= crushGap && IsBlockingWall(wallCol)) AddToCompress(e);
+            if (wall <= crushGap && wallCol) AddToCompress(e, wallCol);
         }
     }
 
-    void AddToCompress(EnemyDummy e)
+    void AddToCompress(EnemyDummy e, Collider2D wall)
     {
         if (!e || !e.Alive || !compressing.Add(e)) return;
+        if (!pileWall || !pileWall.gameObject.activeInHierarchy) pileWall = wall;
         e.SetEnemyCollision(false);
+    }
+
+    /// <summary>몸보다 뒤로 빠진 적은 더 이상 휘말린 적이 아니다 (돌진이 끝날 때 날리지 않는다).</summary>
+    void DropEnemiesBehind(int dirX)
+    {
+        float centerX = col.bounds.center.x;
+        carried.RemoveWhere(e =>
+        {
+            if (!e || !e.Alive) return true;
+            if ((e.transform.position.x - centerX) * dirX >= 0f) return false;
+            if (compressing.Remove(e)) e.SetEnemyCollision(true);
+            return true;
+        });
     }
 
     float PileWidth()
@@ -789,14 +813,28 @@ public class PlayerController : MonoBehaviour
             else e.Carry(Vector2.zero);
         }
 
-        // 플레이어 → 더미 → 벽으로 끼는 순간 한꺼번에 압사
+        // 플레이어 → 더미 → 벽으로 끼는 순간: 막는 벽이면 한꺼번에 압사,
+        // 이번 돌진으로 부술 수 있는 벽이면(관성 돌진) 더미째 벽을 부수고 적은 계속 밀고 간다
         float pile = PileWidth();
         if (PlayerWallDistance(dirX, pile + carryRange) <= pile + crushGap)
         {
+            if (pileWall && pileWall.gameObject.activeInHierarchy && !IsBlockingWall(pileWall))
+            {
+                BreakPileWall();
+                return false;
+            }
             CrushPile(dirX);
             return true;
         }
         return false;
+    }
+
+    void BreakPileWall()
+    {
+        if (pileWall.TryGetComponent(out Breakable br) && hitSet.Add(br))
+            br.TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = pileWall.bounds.center, power = ChargeLevel });
+        plowBrokeWall = true;
+        ClearCompress();
     }
 
     void CrushPile(int dirX)
@@ -813,6 +851,7 @@ public class PlayerController : MonoBehaviour
         foreach (var e in compressing)
             if (e && e.Alive) e.SetEnemyCollision(true);
         compressing.Clear();
+        pileWall = null;
     }
 
     /// <summary>플레이어 몸 앞쪽에서 벽까지의 거리.</summary>
@@ -846,7 +885,8 @@ public class PlayerController : MonoBehaviour
         {
             compressing.RemoveWhere(e => !e || !e.Alive);
             float pile = PileWidth();
-            if (compressing.Count > 0 && PlayerWallDistance(dirX, pile + carryRange) <= pile + carryRange)
+            bool blocking = !pileWall || !pileWall.gameObject.activeInHierarchy || IsBlockingWall(pileWall);
+            if (compressing.Count > 0 && blocking && PlayerWallDistance(dirX, pile + carryRange) <= pile + carryRange)
                 CrushPile(dirX);
             else
                 ClearCompress();
@@ -873,7 +913,8 @@ public class PlayerController : MonoBehaviour
         chargeDir = (int)Mathf.Sign(moveInput);
         SetFacing(chargeDir);
         hitSet.Clear();
-        BeginPlow(chargeDir, false);
+        // 관성 돌진은 부서지는 벽을 부순다: 그 벽 앞에 쌓인 적은 압사하지 않고 벽째 밀고 나가 끝에 날린다
+        BeginPlow(chargeDir, true);
         pushingCount = 0;
     }
 
@@ -944,8 +985,15 @@ public class PlayerController : MonoBehaviour
         }
 
         // 적: 휘말리게 해서 몸 앞에서 밀고 간다. 관성 돌진은 부서지는 벽을 부수므로 그 벽 앞에서는 압사하지 않는다
-        plowCanBreak = true;
+        plowBrokeWall = false;
         pushingCount = PlowStep(new Vector2(chargeDir, 0f), speed);
+        if (plowBrokeWall && !broke)
+        {
+            // 적 더미째 부서지는 벽을 부쉈다: 몸으로 직접 부술 때와 같이 60%로 떨어진다
+            speed = Mathf.Max(prevSpeed, speed) * chargeBreakSpeedRatio;
+            momentumTimer = chargeBreakSlideTime;
+            momentumDecelNow = chargeBreakSlideDecel;
+        }
 
         rb.linearVelocity = new Vector2(chargeDir * speed, rb.linearVelocity.y);
 
@@ -1220,6 +1268,7 @@ public class PlayerController : MonoBehaviour
 
     // ───────────────────────── Q: 박힌 도끼(또는 가장 가까운 사슬 관절)로 돌진 ─────────────────────────
     bool dashToJoint, dashLedge;
+    Vector2 dashJoint; // 날아가는 대상 관절
     int ledgeInward;
     Vector2 ledgeCorner, ledgeTop;
 
@@ -1238,6 +1287,7 @@ public class PlayerController : MonoBehaviour
         {
             // 사슬이 지형 모서리에 걸려 있으면 그 관절까지만 날아간다
             Vector2 j = axe.Joints[0];
+            dashJoint = j;
             var jc = axe.JointCollider(0);
             Bounds jb = jc ? jc.bounds : new Bounds(j, Vector3.zero);
             dashNormal = (j - (Vector2)b.center).normalized * -1f;
@@ -1253,7 +1303,14 @@ public class PlayerController : MonoBehaviour
             }
             else
             {
-                dashTarget = j - centerOffset;
+                // 가장자리를 잡을 수 없는 모서리(아래쪽 모서리 등): 몸 중심을 모서리에 두면 몸과 손이 지형 속에 파묻혀
+                // 사슬 판정이 어긋난다. 모서리 바깥 대각선 쪽에 몸이 모서리에 닿도록 붙인다.
+                Vector2 outward = jc
+                    ? new Vector2(Mathf.Sign(j.x - jb.center.x), Mathf.Sign(j.y - jb.center.y))
+                    : -dashNormal;
+                Vector2 corner = jc ? new Vector2(outward.x > 0f ? jb.max.x : jb.min.x, outward.y > 0f ? jb.max.y : jb.min.y) : j;
+                Vector2 centerTarget = corner + new Vector2(outward.x * (ext.x + 0.03f), outward.y * (ext.y + 0.03f));
+                dashTarget = centerTarget - centerOffset;
             }
         }
         else
@@ -1270,8 +1327,8 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = Vector2.zero;
         float dirX = dashTarget.x - transform.position.x;
         SetFacing(dirX >= 0f ? 1 : -1);
-        // 도끼 돌진은 부서지는 벽을 부순다: 그런 벽 앞에서는 압사 대신 벽째 밀고 나간다
-        BeginPlow(dirX >= 0f ? 1 : -1, true);
+        // 도끼 돌진은 부서지는 벽 앞에서도 적을 더미로 쌓는다: 벽에 부딪히는 순간 적은 벽과 함께 압사하고, 벽은 부서진다
+        BeginPlow(dirX >= 0f ? 1 : -1, false);
     }
 
     void AxeDashUpdate(float dt)
@@ -1305,7 +1362,7 @@ public class PlayerController : MonoBehaviour
     /// <summary>사슬 관절에 도착: 그 관절은 풀리고, 위쪽 모서리면 가장자리를 잡고 올라간다.</summary>
     void ArriveAtJoint(float speed)
     {
-        axe.ConsumeFirstJoint();
+        axe.ConsumeJointAt(dashJoint);
         maxFallSpeed = 0f;
         apexY = transform.position.y;
         if (dashLedge)
@@ -1356,7 +1413,8 @@ public class PlayerController : MonoBehaviour
     /// <summary>
     /// 벽을 꽝 들이받는다. 도끼는 자동 회수.
     /// - 부서지지 않는 벽: 휘말린 적(벽 앞 더미 포함)을 한꺼번에 압사하고, 몸이 벽에 박힌다.
-    /// - 부서지는 벽: 벽을 부수고, 휘말린 적은 뚫린 구멍으로 25도로 날려 보내며, 관성으로 계속 밀려 나간다.
+    /// - 부서지는 벽: 벽에 몰린 적은 벽과 함께 압사하고, 벽을 부순 뒤 관성으로 계속 밀려 나간다.
+    ///   (벽에서 먼 휘말린 적만 뚫린 구멍으로 날려 보낸다)
     /// 주변의 다른 적은 벽 충격파로 튕겨 낸다.
     /// </summary>
     void WallImpact()
@@ -1376,6 +1434,13 @@ public class PlayerController : MonoBehaviour
 
         if (breaks)
         {
+            // 벽에 몰린 적은 벽과 함께 압사 (벽이 부서지기 전에 벽까지 거리를 잰다). 벽에서 먼 적은 구멍 너머로 날린다
+            chainBuf.Clear();
+            foreach (var e in carried)
+                if (e && e.Alive && (compressing.Contains(e) || e.WallDistance(dirX, groundMask, carryRange * 2f) <= carryRange * 2f))
+                    chainBuf.Add(e);
+            CrushChain(chainBuf, dirX);
+            foreach (var e in chainBuf) carried.Remove(e);
             ClearCompress();
             wall.TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = point, power = 1f });
             LaunchCarried(dirX, axeDashSpeed * breakThroughSpeedRatio);
