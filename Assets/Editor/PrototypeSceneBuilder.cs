@@ -103,7 +103,7 @@ public static class PrototypeSceneBuilder
 
         // ── 튜토리얼 필드 (기본 코스와 멀리 떨어진 곳, 숫자 키로 순간이동) ──
         var fields = new GameObject("TutorialFields").transform;
-        var spawns = new Transform[6];
+        var spawns = new Transform[7];
         spawns[0] = Spawn(fields, "Spawn_0 (기본 코스)", new Vector2(0f, 0f));
 
         // 1번: 긴 평지. 왼쪽 부서지지 않는 벽, 오른쪽 부서지는 벽과 그 너머 절벽
@@ -151,6 +151,9 @@ public static class PrototypeSceneBuilder
         // 5번: 모든 기능을 한 번씩 써 보는 코스 (왼쪽 → 오른쪽)
         BuildField5(fields, spawns);
 
+        // 6번: 방패 시험장. 앞에 근접 적 2, 멀리 투사체 적 1, 뒤에 투사체 적 1 (등 방패 자동 방어 시험)
+        BuildField6(fields, spawns);
+
         var fieldEnemies = new GameObject("FieldEnemies").transform;
         foreach (var p in new[]
                  {
@@ -187,6 +190,31 @@ public static class PrototypeSceneBuilder
         sr.color = color;
         go.AddComponent<BoxCollider2D>();
         return go;
+    }
+
+    /// <summary>6번 필드: 방패 시험장 (x 700~740, 바닥 위 0).</summary>
+    static void BuildField6(Transform fields, Transform[] spawns)
+    {
+        var f6 = new GameObject("Field6 (방패 시험장)").transform;
+        f6.SetParent(fields);
+        Block(f6, "F6_Ground", new Vector2(720f, -1f), new Vector2(40f, 2f), GroundColor);
+        Block(f6, "F6_Wall_Left", new Vector2(699.5f, 4f), new Vector2(1f, 10f), WallColor);
+        Block(f6, "F6_Wall_Right", new Vector2(740.5f, 4f), new Vector2(1f, 10f), WallColor);
+
+        var enemies = new GameObject("F6_Enemies").transform;
+        enemies.SetParent(f6);
+        foreach (var x in new[] { 716f, 718f })
+            CreateEnemy(enemies, new Vector2(x, 0.8f)).AddComponent<EnemyAttacker>().kind = EnemyAttacker.Kind.Melee;
+        foreach (var x in new[] { 732f, 704f })
+        {
+            var a = CreateEnemy(enemies, new Vector2(x, 0.8f)).AddComponent<EnemyAttacker>();
+            a.kind = EnemyAttacker.Kind.Ranged;
+            a.range = 14f;
+            a.verticalRange = 4f;
+            a.telegraphTime = 0.7f;
+            a.cooldown = 2.2f;
+        }
+        spawns[6] = Spawn(fields, "Spawn_6", new Vector2(712f, 0f));
     }
 
     /// <summary>
@@ -354,7 +382,7 @@ public static class PrototypeSceneBuilder
         return axe;
     }
 
-    static void CreateEnemy(Transform parent, Vector2 center)
+    static GameObject CreateEnemy(Transform parent, Vector2 center)
     {
         var go = new GameObject("Enemy_Dummy") { layer = EnemyLayer };
         go.transform.SetParent(parent);
@@ -374,6 +402,7 @@ public static class PrototypeSceneBuilder
         var body = Part(go.transform, "Body", Vector2.zero, new Vector2(0.8f, 1.6f), EnemyColor, 5);
         var dummy = go.AddComponent<EnemyDummy>();
         dummy.body = body;
+        return go;
     }
 
     // ───────────────────────── Assets / Settings ─────────────────────────

@@ -47,6 +47,20 @@ public static class Effects
         sr.gameObject.AddComponent<FadeOut>().Init(0.25f, new Vector3(radius * 2f, 0.12f, 1f));
     }
 
+    /// <summary>한 점에서 원형으로 퍼지는 충격파 (패링). 작은 조각들이 바깥으로 퍼지며 원을 그린다.</summary>
+    public static void CircleWave(Vector2 center, float radius, Color color, float life = 0.25f, int segments = 28)
+    {
+        for (int i = 0; i < segments; i++)
+        {
+            float a = i * Mathf.PI * 2f / segments;
+            Vector2 dir = new(Mathf.Cos(a), Mathf.Sin(a));
+            var sr = Quad(center + dir * 0.3f, new Vector2(0.5f, 0.12f), color, 12);
+            sr.transform.rotation = Quaternion.Euler(0f, 0f, a * Mathf.Rad2Deg + 90f);
+            sr.gameObject.AddComponent<FadeOut>().Init(life);
+            sr.gameObject.AddComponent<MoveOut>().Init(center + dir * 0.3f, center + dir * radius, life);
+        }
+    }
+
     public static void Debris(Bounds bounds, Color color, int count, Vector2 bias = default, float spread = 1f)
     {
         for (int i = 0; i < count; i++)
@@ -60,6 +74,27 @@ public static class Effects
             rb.angularVelocity = Random.Range(-720f, 720f);
             sr.gameObject.AddComponent<FadeOut>().Init(1.2f);
         }
+    }
+}
+
+/// <summary>정해진 시간 동안 from → to로 빠르게 퍼졌다가 느려지며 움직인다.</summary>
+public class MoveOut : MonoBehaviour
+{
+    Vector2 from, to;
+    float life, t;
+
+    public void Init(Vector2 start, Vector2 end, float lifeTime)
+    {
+        from = start;
+        to = end;
+        life = Mathf.Max(0.01f, lifeTime);
+    }
+
+    void Update()
+    {
+        t += Time.deltaTime;
+        float k = Mathf.Clamp01(t / life);
+        transform.position = Vector2.Lerp(from, to, 1f - (1f - k) * (1f - k));
     }
 }
 

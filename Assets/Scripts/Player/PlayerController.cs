@@ -27,7 +27,7 @@ public class AttackData
 /// 도끼(방패) 콤보, 사슬 도끼 투척/회수/몸 날리기, 벽 압사.
 /// </summary>
 [RequireComponent(typeof(Rigidbody2D))]
-public class PlayerController : MonoBehaviour
+public partial class PlayerController : MonoBehaviour
 {
     [Header("References")]
     public Transform visual;
@@ -164,7 +164,7 @@ public class PlayerController : MonoBehaviour
     public struct ScriptedInput
     {
         public float move;
-        public bool up, charge, jumpHeld, throwHeld, aimHeld, attack, pull, axeDash, slam;
+        public bool up, charge, jumpHeld, throwHeld, aimHeld, shieldHeld, attack, pull, axeDash, slam, shieldSwitch;
         public Vector2 aimPoint;
     }
     [System.NonSerialized] public ScriptedInput? scripted;
@@ -249,8 +249,8 @@ public class PlayerController : MonoBehaviour
     // ───────────────────────── Input ─────────────────────────
     void Update()
     {
-        bool prevJump = jumpHeld, prevThrow = ThrowHeld;
-        bool attackPressed = false, pullPressed = false, dashPressed = false, slamPressed = false, throwNow, jumpNow;
+        bool prevJump = jumpHeld, prevThrow = ThrowHeld, prevShield = ShieldHeld;
+        bool attackPressed = false, pullPressed = false, dashPressed = false, slamPressed = false, switchPressed = false, throwNow, jumpNow, shieldNow;
 
         if (scripted.HasValue)
         {
@@ -267,7 +267,9 @@ public class PlayerController : MonoBehaviour
             pullPressed = s.pull;
             dashPressed = s.axeDash;
             slamPressed = s.slam;
-            s.attack = s.pull = s.axeDash = s.slam = false;
+            shieldNow = s.shieldHeld;
+            switchPressed = s.shieldSwitch;
+            s.attack = s.pull = s.axeDash = s.slam = s.shieldSwitch = false;
             scripted = s;
         }
         else
@@ -291,6 +293,7 @@ public class PlayerController : MonoBehaviour
                 AimMode = ctrl;
                 throwNow = kb.kKey.isPressed || (ctrl && lmbHeld);
                 attackPressed = kb.jKey.wasPressedThisFrame || (!ctrl && lmbPressed);
+                shieldNow = mouse != null && mouse.rightButton.isPressed; // 우클릭: 짧게 패링, 누르고 있으면 가드
                 UpdateMouseAimPoint(mouse);
             }
             else
@@ -299,16 +302,20 @@ public class PlayerController : MonoBehaviour
                 AimMode = false;
                 throwNow = kb.kKey.isPressed || (mouse != null && mouse.rightButton.isPressed);
                 attackPressed = kb.jKey.wasPressedThisFrame || (mouse != null && mouse.leftButton.wasPressedThisFrame);
+                shieldNow = false; // 예전 조작에서는 우클릭이 던지기라 방패는 쓰지 않는다
                 hasAimPoint = false;
             }
             pullPressed = kb.eKey.wasPressedThisFrame || kb.lKey.wasPressedThisFrame;
             dashPressed = kb.qKey.wasPressedThisFrame;
             slamPressed = kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame;
-            if (kb.rKey.wasPressedThisFrame) SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            switchPressed = kb.rKey.wasPressedThisFrame; // R: 방패 등 ↔ 손 (재시작은 필드 번호 키)
         }
 
         jumpHeld = jumpNow;
         ThrowHeld = throwNow;
+        ShieldHeld = shieldNow;
+        if (ShieldHeld && !prevShield) parryLatch = true;
+        if (switchPressed) shieldSwitchLatch = true;
         if (jumpHeld && !prevJump) jumpPressedTime = Time.time;
         if (ThrowHeld && !prevThrow) throwLatch = true;
         if (attackPressed) attackPressedTime = Time.time;
@@ -317,7 +324,8 @@ public class PlayerController : MonoBehaviour
         if (slamPressed) slamLatch = true;
 
         // 조준 모드에서는 마우스 쪽을 바라본다 (이동/점프 중에도)
-        if (AimMode && (state == PlayerState.Idle || state == PlayerState.Move))
+        // 가드 중에도 마우스 쪽을 바라본다 (방패를 마우스 쪽으로 든다)
+        if ((AimMode || (Guarding && useMouseAim && hasAimPoint)) && (state == PlayerState.Idle || state == PlayerState.Move))
         {
             float ax = aimPoint.x - transform.position.x;
             if (Mathf.Abs(ax) > 0.1f) SetFacing(ax > 0f ? 1 : -1);
@@ -369,7 +377,8 @@ public class PlayerController : MonoBehaviour
     void UpdateVisual()
     {
         if (body)
-            body.color = state == PlayerState.Charge ? Color.Lerp(baseColor, chargeColor, ChargeLevel) : baseColor;
+            body.color = ShieldBodyTint(state == PlayerState.Charge ? Color.Lerp(baseColor, chargeColor, ChargeLevel) : baseColor);
+        UpdateShieldVisual();
         if (visual)
         {
             if (state == PlayerState.WallStick || state == PlayerState.WallExit)
@@ -400,6 +409,7 @@ public class PlayerController : MonoBehaviour
         float dt = Time.fixedDeltaTime;
         momentumTimer -= dt;
         UpdateGrounded();
+        ShieldUpdate(dt);
 
         switch (state)
         {
@@ -420,7 +430,7 @@ public class PlayerController : MonoBehaviour
             case PlayerState.Slam: SlamUpdate(dt); break;
         }
 
-        throwLatch = pullLatch = axeDashLatch = slamLatch = false;
+        throwLatch = pullLatch = axeDashLatch = slamLatch = parryLatch = shieldSwitchLatch = false;
 
         // 돌진 중에는 적과 몸이 부딪혀 멈추지 않고, 휘말린 적을 몸 앞에 모아 밀고 간다.
         // 돌진이 끝나는 순간(부딪힘/멈춤/끊김) 남은 적을 25도로 날린다.
@@ -470,7 +480,7 @@ public class PlayerController : MonoBehaviour
 
     void Locomotion(float dt)
     {
-        float target = moveInput * walkSpeed;
+        float target = moveInput * walkSpeed * GuardMoveMultiplier;
         float accel = grounded ? (Mathf.Abs(target) > 0.01f ? groundAccel : groundDecel) : airAccel;
         // 벽을 부순 직후: 관성으로 밀려 나간다. 끝까지 같은 감속으로 부드럽게 멈춘다
         // (걷기 속도 아래에서 일반 정지 감속으로 바뀌면 마지막에 뚝 멈추는 느낌이 난다)
@@ -478,9 +488,10 @@ public class PlayerController : MonoBehaviour
         if (momentumTimer > 0f && grounded && Mathf.Abs(rb.linearVelocity.x) > Mathf.Abs(target)) accel = momentumDecelNow;
         float vx = Mathf.MoveTowards(rb.linearVelocity.x, target, accel * dt);
         rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
-        if (moveInput != 0f && !AimMode) SetFacing((int)Mathf.Sign(moveInput)); // 조준 모드에서는 마우스 쪽을 본다
+        // 조준 모드와 가드 중에는 마우스 쪽을 본다 (마우스 조준을 끄면 가드 중에도 이동 방향)
+        if (moveInput != 0f && !AimMode && !(Guarding && useMouseAim && hasAimPoint)) SetFacing((int)Mathf.Sign(moveInput));
         state = Mathf.Abs(vx) > 0.1f ? PlayerState.Move : PlayerState.Idle;
-        TryJump(true);
+        if (!Guarding) TryJump(true); // 가드 중에는 점프 불가
     }
 
     /// <summary>
@@ -536,6 +547,9 @@ public class PlayerController : MonoBehaviour
 
     void TryStartActions()
     {
+        // 방패 전환 동작 동안은 무방비: 다른 행동을 시작하지 않는다 (패링은 ShieldUpdate가 따로 받는다)
+        if (ShieldSwitching) return;
+        if (shieldSwitchLatch) { StartShieldSwitch(); return; }
         if (slamLatch && !grounded) { StartSlam(); return; }
         if (Time.time - attackPressedTime <= inputBufferTime) { StartAttack(0); return; }
         if (throwLatch)
@@ -548,7 +562,7 @@ public class PlayerController : MonoBehaviour
         // 바닥/천장에 박힌 도끼에는 E, Q가 반응하지 않는다 (벽에 박힌 도끼만 발판과 돌진 대상이 된다)
         if (pullLatch && axe.IsStuckInWall && axe.JointCount == 0) { StartPull(); return; }
         if (axeDashLatch && axe.IsStuckInWall) { StartAxeDash(); return; }
-        if (chargeHeld && grounded && moveInput != 0f) StartCharge();
+        if (chargeHeld && grounded && moveInput != 0f && !Guarding) StartCharge(); // 가드 중에는 관성 돌진 불가
     }
 
     void SetFacing(int dir)
@@ -1009,6 +1023,7 @@ public class PlayerController : MonoBehaviour
         var set = CurrentCombo;
         comboIndex = Mathf.Clamp(index, 0, set.Length - 1);
         curAttack = set[comboIndex];
+        TryUseParrySlash(); // 근접 패링 직후의 다음 공격은 패링 베기
         state = PlayerState.Attack;
         stateTimer = 0f;
         actionDone = false;
@@ -1078,21 +1093,31 @@ public class PlayerController : MonoBehaviour
         // 공격 범위: 몸(boxOffset.y 높이)에서 공격 방향으로 boxOffset.x만큼, 그 방향 각도로 기울인 상자
         // (마우스 조준을 끄면 attackAim이 바라보는 방향이라 예전과 같다)
         Vector2 dir = attackAim;
-        Vector2 center = (Vector2)transform.position + new Vector2(0f, a.boxOffset.y) + dir * a.boxOffset.x;
+        bool isAxe = CurrentCombo == axeCombo;
+        int damage = a.damage;
+        Vector2 boxOffset = a.boxOffset, boxSize = a.boxSize;
+        ShieldAttackModifiers(isAxe, ref damage, ref boxOffset, ref boxSize); // 등에 멘 방패: 양손 1.5배 / 손에 든 방패: 범위 축소
+        Vector2 center = (Vector2)transform.position + new Vector2(0f, boxOffset.y) + dir * boxOffset.x;
         float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
         if (dir.x < 0f) angle -= 180f; // 상자는 좌우 대칭이므로 뒤집힌 각도로 맞춘다
-        bool isAxe = CurrentCombo == axeCombo;
-        Effects.Flash(center, a.boxSize, isAxe ? new Color(1f, 0.9f, 0.6f, 0.45f) : new Color(0.6f, 0.8f, 1f, 0.45f), 0.08f, angle);
+        if (isParrySlash)
+        {
+            // 패링 베기: 가늘고 긴 섬광 + 잔상
+            Effects.Flash(center, new Vector2(boxSize.x, 0.12f), Color.white, 0.14f, angle);
+            Effects.Flash(center, boxSize, new Color(1f, 0.95f, 0.8f, 0.5f), 0.1f, angle);
+        }
+        else
+            Effects.Flash(center, boxSize, isAxe ? new Color(1f, 0.9f, 0.6f, 0.45f) : new Color(0.6f, 0.8f, 1f, 0.45f), 0.08f, angle);
 
         bool any = false;
         hitSet.Clear();
-        foreach (var c in Physics2D.OverlapBoxAll(center, a.boxSize, angle, hittableMask))
+        foreach (var c in Physics2D.OverlapBoxAll(center, boxSize, angle, hittableMask))
         {
             var target = c.GetComponentInParent<IHittable>();
             if (target == null || !hitSet.Add((Component)target)) continue;
             target.TakeHit(new HitInfo
             {
-                damage = a.damage,
+                damage = damage,
                 // 공격 방향으로 밀고, 조금 띄운다
                 knockback = dir * a.knockback.x + Vector2.up * a.knockback.y,
                 type = HitType.Melee,
@@ -1661,6 +1686,7 @@ public class PlayerController : MonoBehaviour
         momentumTimer = 0f;
         carried.Clear();
         ClearCompress();
+        ResetShield();
         if (axe.State != AxeState.Held) axe.Recall();
     }
 

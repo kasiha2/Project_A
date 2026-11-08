@@ -24,6 +24,22 @@ public class EnemyDummy : MonoBehaviour, IHittable
 
     public bool Alive => alive && !dying;
 
+    // ── 공격하는 적(EnemyAttacker)용 ──
+    float parryStunTimer;
+    /// <summary>스스로 행동할 수 있는가 (살아 있고, 날아가거나 밀리거나 맞아 휘청이거나 스턴 중이 아님).</summary>
+    public bool CanAct => Alive && !flying && stunTimer <= 0f && parryStunTimer <= 0f;
+    public bool Stunned => parryStunTimer > 0f;
+    /// <summary>공격 예고 정도 (0~1). 몸이 노랗게 달아오른다.</summary>
+    [System.NonSerialized] public float telegraph;
+
+    /// <summary>패링 충격파 등으로 잠깐 스턴 (행동 불가).</summary>
+    public void Stun(float time)
+    {
+        if (!Alive) return;
+        parryStunTimer = Mathf.Max(parryStunTimer, time);
+        telegraph = 0f;
+    }
+
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -230,8 +246,12 @@ public class EnemyDummy : MonoBehaviour, IHittable
         if (Alive && transform.position.y < -30f) StartCoroutine(Die(false, 0));
 
         flashTimer -= Time.deltaTime;
+        parryStunTimer -= Time.deltaTime;
         float hpRatio = Mathf.Clamp01((float)hp / maxHp);
-        body.color = flashTimer > 0f ? Color.white : Color.Lerp(baseColor * 0.45f, baseColor, hpRatio);
+        Color c = Color.Lerp(baseColor * 0.45f, baseColor, hpRatio);
+        if (telegraph > 0f) c = Color.Lerp(c, new Color(1f, 0.85f, 0.2f), telegraph);       // 공격 예고: 노랗게
+        if (parryStunTimer > 0f) c = Color.Lerp(c, new Color(0.55f, 0.6f, 0.75f), 0.6f);   // 스턴: 잿빛
+        body.color = flashTimer > 0f ? Color.white : c;
     }
 
     void FixedUpdate()
@@ -281,6 +301,8 @@ public class EnemyDummy : MonoBehaviour, IHittable
         rb.linearVelocity = Vector2.zero;
         rb.excludeLayers = 0;
         EndFlight();
+        parryStunTimer = 0f;
+        telegraph = 0f;
         hp = maxHp;
         body.enabled = true;
         col.enabled = true;

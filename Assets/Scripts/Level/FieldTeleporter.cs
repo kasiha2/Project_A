@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 시험용 필드 이동. 숫자 1~5 = 튜토리얼 필드 (5 = 종합 코스), 0 = 기본 코스.
+/// 시험용 필드 이동. 숫자 1~5 = 튜토리얼 필드 (5 = 종합 코스), 6 = 방패 시험장, 0 = 기본 코스.
 /// 숫자 키를 누르면 씬을 다시 불러와 모든 필드를 초기화한 뒤 그 필드에서 시작한다.
 /// R로 재시작해도 마지막으로 이동한 필드에서 다시 시작한다.
 /// </summary>
@@ -29,6 +29,7 @@ public class FieldTeleporter : MonoBehaviour
         if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) SwitchField(3);
         if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) SwitchField(4);
         if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) SwitchField(5);
+        if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) SwitchField(6);
     }
 
     /// <summary>

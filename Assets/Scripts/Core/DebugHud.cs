@@ -48,7 +48,10 @@ public class DebugHud : MonoBehaviour
                   "Ctrl  조준 모드 (화면이 마우스 쪽으로)\n" +
                   "Ctrl + 좌클릭 누르고 있기  도끼 비행(마우스로 조종), 떼면 회수\n" +
                   "   사슬이 지형 모서리에 걸리면 관절(노란 점)이 생긴다\n" +
-                  "   박힌 도끼는 Ctrl + 좌클릭을 다시 눌러 회수 (J/K 키로도 가능)\n"
+                  "   박힌 도끼는 Ctrl + 좌클릭을 다시 눌러 회수 (J/K 키로도 가능)\n" +
+                  "R  방패 등 ↔ 손 (전환 중 무방비, 패링만 반응)\n" +
+                  "우클릭  방패를 손에 들었을 때: 짧게 패링 / 누르고 있으면 가드\n" +
+                  "   등에 메면 도끼 양손(데미지 1.5배) + 뒤 공격 자동 방어\n"
                 : "J / 좌클릭  공격 (도끼 없으면 방패)\n" +
                   "K / 우클릭  누르는 동안 도끼 비행, 떼면 회수 (W: 위로)\n" +
                   "   박힌 도끼는 K를 다시 눌러 회수\n") +
@@ -56,9 +59,11 @@ public class DebugHud : MonoBehaviour
             "Q  박힌 도끼로 돌진: 적을 모아 벽에 압사, 도끼 자동 회수\n" +
             "   관절이 있으면 첫 관절까지 날아가고, 위쪽 모서리면 가장자리를 잡고 올라간다\n" +
             "벽에 박혔을 때: 꼭대기가 손에 닿으면 벽 쪽 키 / W / Space로 올라가기, 반대 키로 빠져나오기\n" +
-            "1 ~ 4  튜토리얼 필드,  5  종합 코스,  0  기본 코스\n" +
-            "R  재시작(현재 필드)    F1  도움말 끄기\n\n" +
+            "1 ~ 4  튜토리얼 필드,  5  종합 코스,  6  방패 시험장,  0  기본 코스 (누르면 그 필드를 처음부터)\n" +
+            "F1  도움말 끄기\n\n" +
             $"State: {player.State}   Attack: {player.CurrentAttackName}\n" +
+            $"Shield: {(player.ShieldSwitching ? "전환 중" : player.shieldPosition == ShieldPosition.Back ? "등" : "손")}" +
+            $"{(player.ParryActive ? "  [패링]" : player.Guarding ? "  [가드]" : "")}{(player.ParrySlashReady ? "  패링 베기 준비" : "")}   피격: {player.HitsTaken}\n" +
             $"Charge: {player.ChargeLevel:P0}   Super Jump: {player.SuperJumpLevel:P0}   Axe: {player.axe.State}" +
             Field5Hint(player.transform.position.x);
 
