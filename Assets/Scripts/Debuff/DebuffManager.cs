@@ -184,6 +184,9 @@ public class DebuffManager : PlayerAbility
         seal.PlaySeal();
         WorldText.Say(SealReason, (Vector2)transform.position + new Vector2(0f, 2.8f), new Color(0.85f, 0.75f, 1f), sealRestartDelay, 0.6f);
         yield return new WaitForSeconds(sealRestartDelay);
-        if (autoRestart) FieldTeleporter.RestartCurrent();
+        if (!autoRestart) yield break;
+        // 스테이지: 게임오버 화면 (다시 도전 / 타이틀). 시험 필드: 그 필드를 처음부터
+        if (StageFlow.Instance) StageFlow.Instance.ShowGameOver(SealReason);
+        else FieldTeleporter.RestartCurrent();
     }
 }

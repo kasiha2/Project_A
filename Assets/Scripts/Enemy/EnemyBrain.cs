@@ -24,6 +24,9 @@ public class EnemyBrain : MonoBehaviour
 
     public Mode Current { get; private set; } = Mode.Patrol;
 
+    /// <summary>순찰 중에 주인공을 발견한 순간 ('!'). 대사(EnemyBarks)가 듣는다.</summary>
+    public event System.Action Noticed;
+
     Enemy self;
     EnemyAttacker attacker;
     EnemyData d;
@@ -86,6 +89,7 @@ public class EnemyBrain : MonoBehaviour
                     timer = d.noticeTime;
                     WorldText.Say("!", (Vector2)self.Col.bounds.center + new Vector2(0f, self.Col.bounds.extents.y + 0.6f),
                         new Color(1f, 0.85f, 0.3f), Mathf.Max(0.4f, d.noticeTime + 0.2f));
+                    Noticed?.Invoke();
                 }
                 break;
             case Mode.Notice:

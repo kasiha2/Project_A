@@ -208,7 +208,7 @@ public class EnemyMotor : MonoBehaviour
                 // 벽에 부딪힘: 그 순간부터 다른 적과 부딪히지 않고(뒤따라 날아오는 적을 막지 않게), 충격으로 죽는다
                 SetEnemyCollision(false);
                 EndFlight();
-                self.Health.Kill(true, n.x < 0f ? 1 : -1, true);
+                self.Crush(n.x < 0f ? 1 : -1); // 네임드는 죽지 않고 큰 데미지 (Enemy.Crush)
                 return;
             }
             // 날려진 순간 아직 닿아 있는 바닥은 무시: 잠깐 지나고, 내려오는 중일 때만 착지로 본다

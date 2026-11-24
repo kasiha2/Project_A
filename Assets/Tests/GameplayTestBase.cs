@@ -14,10 +14,13 @@ public abstract class GameplayTestBase
     protected PlayerController player;
     protected Axe axe;
 
+    /// <summary>불러올 씬 (스테이지 테스트는 Stage1).</summary>
+    protected virtual string SceneName => "Prototype";
+
     [UnitySetUp]
     public IEnumerator LoadScene()
     {
-        SceneManager.LoadScene("Prototype");
+        SceneManager.LoadScene(SceneName);
         yield return null;
         yield return null;
         player = Object.FindAnyObjectByType<PlayerController>();

@@ -31,4 +31,13 @@ public class FieldGuide : MonoBehaviour
             if (x >= sections[i].fromX && x < sections[i].toX) return formatted[i];
         return "";
     }
+
+    /// <summary>스테이지 화면용: 제목 한 줄 + 안내 (StageHud). 안내가 빈 구간은 아무것도 띄우지 않는다.</summary>
+    public string ShortHintAt(float x)
+    {
+        for (int i = 0; i < sections.Length; i++)
+            if (x >= sections[i].fromX && x < sections[i].toX)
+                return string.IsNullOrEmpty(sections[i].hint) ? "" : "<b>" + sections[i].title + "</b>\n" + sections[i].hint;
+        return "";
+    }
 }

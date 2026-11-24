@@ -67,6 +67,18 @@ public class EnemyData : ScriptableObject
     [Tooltip("이 공격에 맞으면(피격) 붙는 디버프. 비우면 디버프 없음")]
     public DebuffDef payload;
 
+    [Header("네임드 (수장): 한 방에 쓰러지지 않게")]
+    [Tooltip("0보다 크면 압사, 날아가 벽에 부딪혀도 죽지 않고 이만큼 데미지를 받는다")]
+    public int crushDamage = 0;
+    [Tooltip("0보다 크면 한 번에 받는 데미지의 상한 (패링 베기 99 등)")]
+    public int maxHitDamage = 0;
+    [Tooltip("넉백 배율 (무거운 적은 덜 밀린다)")]
+    public float knockbackScale = 1f;
+
+    [Header("대사")]
+    [Tooltip("발견, 피격 때 하는 말. 비우면 말하지 않는다")]
+    public BarkSet barks;
+
     /// <summary>잡몹은 잡몹끼리 부딪히지 않는다.</summary>
     public int Layer => grade == EnemyGrade.Grunt ? Layers.Grunt : Layers.Enemy;
 }

@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e66e1d1940e51874299d8b970e180f47, type: 3}
+  m_Name: S1_ShieldBearer
+  m_EditorClassIdentifier: Anathema::EnemyData
+  grade: 2
+  size: {x: 0.75, y: 1.45}
+  color: {r: 0.55, g: 0.5, b: 0.46, a: 1}
+  maxHp: 6
+  respawns: 0
+  respawnDelay: 2.5
+  hitStunTime: 0.35
+  detectRange: 8
+  detectHeight: 4
+  loseRange: 18
+  noticeTime: 0.35
+  patrolRadius: 0
+  patrolSpeed: 1.2
+  patrolPause: 1
+  chaseSpeed: 1.6
+  stopRange: 1.2
+  attacks: 1
+  kind: 0
+  range: 1.3
+  meleeReach: 1.6
+  telegraphTime: 0.5
+  cooldown: 1.6
+  verticalRange: 1.6
+  projectileSpeed: 9
+  reflectedDamage: 3
+  projectileColor: {r: 0.95, g: 0.45, b: 0.95, a: 1}
+  payload: {fileID: 0}
+  crushDamage: 0
+  maxHitDamage: 0
+  knockbackScale: 1
+  barks: {fileID: 11400000, guid: bf1acf993892647499da997b8bf99e1c, type: 2}

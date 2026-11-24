@@ -78,13 +78,19 @@ public class Enemy : MonoBehaviour, IHittable
         if (TryGetComponent(out EnemyBrain brain)) brain.Alert(); // 순찰 중에 맞으면 바로 교전
         if (Shield && Shield.Blocks(hit)) return; // 정면 방패에 막혔다 (차지 공격, 도끼 돌진은 방패를 가르고 들어간다)
         Hit?.Invoke(hit);
-        Health.ApplyDamage(hit.damage);
-        Motor.Knock(hit.knockback, hitStunTime);
-        View.Flash(hit.knockback);
+        // 네임드: 한 번에 받는 데미지에 상한이 있고 덜 밀린다
+        int damage = data && data.maxHitDamage > 0 ? Mathf.Min(hit.damage, data.maxHitDamage) : hit.damage;
+        Vector2 knock = hit.knockback * (data ? data.knockbackScale : 1f);
+        Health.ApplyDamage(damage);
+        Motor.Knock(knock, hitStunTime);
+        View.Flash(knock);
         // 히트 마크: 공격과 몸이 겹친 자리에서 (桜井 #130)
-        if (hit.damage > 0) Effects.HitMark(Col.ClosestPoint(hit.point), hit.knockback, hit.damage);
+        if (damage > 0) Effects.HitMark(Col.ClosestPoint(hit.point), hit.knockback, damage);
         if (Health.Hp <= 0) Health.Kill(false, 0);
     }
+
+    /// <summary>압사나 벽 충돌을 버텼다 (네임드). 수장 AI가 휘청이는 동안 패턴을 끊는다.</summary>
+    public event System.Action Crushed;
 
     /// <summary>피격 표시와 데미지 (날려 보내지 않는다). nonLethal이면 체력이 1 아래로 내려가지 않는다 (돌진에 휘말린 데미지).</summary>
     public void Damage(int amount, bool nonLethal = false)
@@ -96,10 +102,28 @@ public class Enemy : MonoBehaviour, IHittable
         if (Health.Hp <= 0) Health.Kill(false, 0);
     }
 
-    /// <summary>벽과 주인공 사이에 끼어 한 번에 터진다. solo=false면 히트스톱/화면 흔들림을 생략한다(여럿을 동시에 터뜨릴 때 한 번만).</summary>
+    /// <summary>
+    /// 벽과 주인공 사이에 끼어 한 번에 터진다 (날아가다 벽에 부딪혀도 같다). dirX는 벽 쪽.
+    /// solo=false면 히트스톱/화면 흔들림을 생략한다(여럿을 동시에 터뜨릴 때 한 번만).
+    /// 네임드(data.crushDamage > 0)는 터지지 않고 큰 데미지를 받은 뒤 벽 반대쪽으로 튕겨 휘청인다.
+    /// </summary>
     public void Crush(int dirX, bool solo = true)
     {
         if (!Alive) return;
+        if (data && data.crushDamage > 0)
+        {
+            Motor.EndFlight();
+            Motor.SetEnemyCollision(true);
+            Damage(data.crushDamage);
+            if (!Alive) return;
+            Motor.Knock(new Vector2(-dirX * 5f, 6f), hitStunTime + 0.5f);
+            Stun(0.9f);
+            Effects.Debris(Col.bounds, View.body ? View.body.color : Color.gray, 8, new Vector2(-dirX * 4f, 3f));
+            CameraRig.HitStop(0.12f);
+            CameraRig.Shake(0.4f, 0.25f);
+            Crushed?.Invoke();
+            return;
+        }
         Health.Kill(true, dirX, solo);
     }
 

@@ -10,7 +10,7 @@ using UnityEngine;
 /// - 처치하면 보따리를 떨어뜨린다. 방패를 훔쳤다면(도끼가 있으면) 던진 도끼에 맞아 넘어지며 떨어뜨린다.
 /// </summary>
 [RequireComponent(typeof(Enemy), typeof(EnemyAttacker))]
-public class EnemyThief : MonoBehaviour
+public class EnemyThief : MonoBehaviour, ILootCarrier
 {
     public enum Mode { Hunting, Fleeing, Taunting, Cornered }
 

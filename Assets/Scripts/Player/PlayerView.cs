@@ -60,8 +60,39 @@ public class PlayerView : PlayerAbility
 
     float landTimer, landAmount, takeoffTimer, deniedTimer;
 
+    [Header("Axe Form (한손 ↔ 양손, 차지로 커짐)")]
+    [Tooltip("방패를 등에 메거나 빼앗겨 도끼를 양손으로 잡을 때의 도끼 크기 (한손 = 1)")]
+    public float twoHandAxeScale = 1.3f;
+    [Tooltip("차지를 가득 모았을 때 도끼가 더 커지는 비율")]
+    public float chargeAxeGrow = 0.5f;
+    [Tooltip("도끼 크기가 바뀌는 빠르기 (클수록 빨리)")]
+    public float axeFormSpeed = 12f;
+
     /// <summary>손에 든 도끼의 추가 각도 (+면 치켜듦, -면 찍어 내림). Axe가 읽는다.</summary>
     public float AxeAngle { get; private set; }
+    /// <summary>손에 든 도끼의 크기 (자루와 날이 함께). Axe가 읽는다. 외형만 바뀌고 판정은 그대로다.</summary>
+    public float AxeScale { get; private set; } = 1f;
+    /// <summary>지금 도끼를 양손으로 잡는가 (방패를 등에 멨거나 빼앗겼다).</summary>
+    public bool TwoHanded
+    {
+        get
+        {
+            var s = P.Shield;
+            return !s.HasShield || (s.shieldPosition == ShieldPosition.Back && !s.Switching);
+        }
+    }
+
+    /// <summary>
+    /// 도끼 크기: 한손 1 ↔ 양손 twoHandAxeScale, 차지를 모을수록 더 커진다 (내리찍는 동안 유지하다 돌아온다).
+    /// 갑자기 바뀌지 않고 빠르게 따라간다.
+    /// </summary>
+    void UpdateAxeForm(float dt)
+    {
+        var m = P.Melee;
+        float grow = m.Charging || m.IsChargedSlam ? m.ChargeLevel : 0f;
+        float target = (TwoHanded ? twoHandAxeScale : 1f) * (1f + chargeAxeGrow * grow);
+        AxeScale = Mathf.Lerp(AxeScale, target, 1f - Mathf.Exp(-axeFormSpeed * dt));
+    }
 
     protected override void Awake()
     {
@@ -83,6 +114,7 @@ public class PlayerView : PlayerAbility
     {
         if (P.body) P.body.color = BodyColor();
         UpdateShield();
+        UpdateAxeForm(Time.deltaTime);
         var visual = P.visual;
         if (!visual) return;
         var state = State;

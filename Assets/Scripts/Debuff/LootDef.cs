@@ -21,6 +21,12 @@ public class LootDef : DebuffDef
     public override Debuff Create() => new LootDebuff(this);
 }
 
+/// <summary>훔친 장비를 들고 달아나는 적 (약탈 도둑, 돈을 중시하는 수장).</summary>
+public interface ILootCarrier
+{
+    void OnStole(LootDebuff loot);
+}
+
 public class LootDebuff : Debuff
 {
     readonly LootDef def;
@@ -32,7 +38,8 @@ public class LootDebuff : Debuff
     public override void OnApply(DebuffContext ctx)
     {
         var eq = P.Equipment;
-        var thief = Source ? Source.GetComponent<EnemyThief>() : null;
+        ILootCarrier thief = null;
+        if (Source) Source.TryGetComponent(out thief);
         bool axeInHand = P.axe.State == AxeState.Held && eq.HasAxe;
         if (axeInHand) Stolen = Gear.Axe;
         else if (eq.HasShield) Stolen = Gear.Shield;
@@ -43,7 +50,7 @@ public class LootDebuff : Debuff
         eq.SetStolen(Stolen, true);
         Effects.Flash(P.Col.bounds.center, new Vector2(1.2f, 1.6f), def.flashColor, 0.12f);
         CameraRig.Shake(0.2f, 0.15f);
-        if (thief) thief.OnStole(this);
+        if (thief != null) thief.OnStole(this);
         else Return(); // 도둑이 없으면 바로 돌려준다 (안전장치)
     }
 
