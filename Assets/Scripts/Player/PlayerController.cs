@@ -113,6 +113,7 @@ public class PlayerController : MonoBehaviour
         float dt = Time.fixedDeltaTime;
         Motor.BeginStep(dt);
         Shield.Tick(dt);
+        Charge.TrackRelease();
 
         switch (State)
         {
@@ -133,8 +134,10 @@ public class PlayerController : MonoBehaviour
             case PlayerState.Slam: Slam.Tick(dt); break;
             case PlayerState.Sealed: Rb.linearVelocity = Vector2.zero; break;
         }
+        Slam.StepOffEnemies(); // 적 머리 위에 얹혔으면 밀어내고 내려선다
         Debuffs.FixedTick(dt); // 족쇄 사슬 당김, 몸부림 등 (이동이 끝난 뒤)
 
+        chargeHeldBefore = Input.ChargeHeld;
         Input.ConsumeLatches();
         Plow.AfterStep(State);
         if (transform.position.y < killY) Respawn();
@@ -144,6 +147,7 @@ public class PlayerController : MonoBehaviour
     void TryStartActions()
     {
         var m = Modifiers;
+        DenyBlockedInputs(Input.ChargeHeld && !chargeHeldBefore);
         if (Input.SwitchPressed && m.Allows(PlayerAction.ShieldSwitch)) { Shield.StartSwitch(); return; }
         if (Input.SlamPressed && !Grounded && m.Allows(PlayerAction.Slam)) { Slam.Begin(); return; }
         if (Input.AttackBuffered && m.Allows(PlayerAction.Attack)) { Melee.StartAttack(0); return; }
@@ -160,7 +164,24 @@ public class PlayerController : MonoBehaviour
             if (Input.PullPressed && axe.JointCount == 0) { AxeSkills.StartPull(); return; }
             if (Input.DashPressed) { AxeSkills.StartDash(); return; }
         }
-        if (Input.ChargeHeld && Grounded && Input.Move != 0f && m.Allows(PlayerAction.Charge)) Charge.Begin();
+        if (Input.ChargeHeld && Grounded && Input.Move != 0f && m.Allows(PlayerAction.Charge) && Charge.CanBegin) Charge.Begin();
+    }
+
+    bool chargeHeldBefore;
+
+    /// <summary>
+    /// 눌렀는데 막혀 있는 행동 (디버프, 가드): 아무 일도 안 일어나는 버튼이 없게 몸이 움찔한다 (桜井 #104).
+    /// 평타는 무장 봉쇄의 몸부림이 반응하므로 여기서 다루지 않는다.
+    /// </summary>
+    void DenyBlockedInputs(bool chargePressed)
+    {
+        var m = Modifiers;
+        bool denied = (Input.SwitchPressed && m.Blocks(PlayerAction.ShieldSwitch))
+            || (Input.ThrowPressed && m.Blocks(PlayerAction.Throw))
+            || ((Input.PullPressed || Input.DashPressed) && axe.IsStuckInWall && m.Blocks(PlayerAction.AxeSkill))
+            || (Input.SlamPressed && !Grounded && m.Blocks(PlayerAction.Slam))
+            || (chargePressed && Grounded && m.Blocks(PlayerAction.Charge));
+        if (denied) View.Denied();
     }
 
     // ───────────────────────── 리스폰 ─────────────────────────

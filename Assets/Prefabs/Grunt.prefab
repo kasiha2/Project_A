@@ -108,8 +108,8 @@ GameObject:
   - component: {fileID: 234815036626689318}
   - component: {fileID: 7277757566188646810}
   - component: {fileID: 7790417202591107939}
-  - component: {fileID: 442462554433476902}
-  m_Layer: 8
+  - component: {fileID: 4381719454154716009}
+  m_Layer: 9
   m_Name: Grunt
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -231,10 +231,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f7d1a6000ea0f39418a012475c2f450e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Anathema::EnemyHealth
-  maxHp: 1
+  maxHp: 6
   respawnDelay: 2.5
   killY: -30
-  respawns: 0
+  respawns: 1
 --- !u!114 &234815036626689318
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -250,6 +250,9 @@ MonoBehaviour:
   body: {fileID: 2238490925270495213}
   telegraphColor: {r: 1, g: 0.85, b: 0.2, a: 1}
   stunColor: {r: 0.55, g: 0.6, b: 0.75, a: 1}
+  painTilt: 22
+  painRecover: 0.18
+  stopJitter: 0.12
 --- !u!114 &7277757566188646810
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -262,6 +265,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1eee238a436bbb14dae44827e2cb56e9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Anathema::Enemy
+  data: {fileID: 11400000, guid: cd8aef25503b5124698854cf1dfeb6ff, type: 2}
   hitStunTime: 0.35
 --- !u!114 &7790417202591107939
 MonoBehaviour:
@@ -276,16 +280,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Anathema::EnemyAttacker
   kind: 0
-  range: 1.3
-  meleeReach: 1.6
-  telegraphTime: 0.5
-  cooldown: 1.6
+  range: 1.8
+  meleeReach: 2.1
+  telegraphTime: 0.55
+  cooldown: 1.4
   verticalRange: 1.6
   projectileSpeed: 9
   reflectedDamage: 3
   projectileColor: {r: 0.95, g: 0.45, b: 0.95, a: 1}
   payload: {fileID: 0}
---- !u!114 &442462554433476902
+  rangeOverride: -1
+--- !u!114 &4381719454154716009
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -294,9 +299,10 @@ MonoBehaviour:
   m_GameObject: {fileID: 7631487437060726064}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4ae6a6b6a8d73a14598c1afa1583c488, type: 3}
+  m_Script: {fileID: 11500000, guid: d922ae17e542c684381a7edbf060bba7, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Anathema::EnemyChaser
-  speed: 3.4
-  stopRange: 1.2
-  detectRange: 30
+  m_EditorClassIdentifier: Anathema::EnemyBrain
+  startAlerted: 1
+  detectRangeOverride: -1
+  patrolRadiusOverride: -1
+  holdGround: 0

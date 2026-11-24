@@ -3,7 +3,14 @@ using UnityEngine;
 
 /// <summary>
 /// 주인공 외형 (임시 도형): 몸 색(돌진, 피격, 패링 베기 준비), 웅크림/젖힘, 벽 박힘, 방패 위치, 조준선.
-/// 상태는 각 기능에서 읽기만 한다.
+/// 상태는 각 기능에서 읽기만 한다. 외형(Visual)만 움직이고 판정(콜라이더)은 건드리지 않는다.
+/// 桜井 원칙을 따른 자세:
+/// - #049 준비 자세는 즉시, 극단적으로: 공격 키를 누른 첫 프레임에 도끼를 치켜들며 뒤로 젖힌다 (느린 공격이라도 입력이 먹었다는 것을 바로 보여 준다)
+/// - #062 공격 자세: 공격이 나가는 순간 앞으로 크게 숙이며 찍어 내린다 (히트스톱 동안 이 자세가 눈에 남는다)
+/// - #077 팔로스루: 찍어 내린 자세를 한동안 붙잡았다가 천천히 돌아온다 (무게의 여운)
+/// - #120 찌그러짐과 늘어남: 점프할 때 늘어나고, 착지할 때 떨어진 속도만큼 찌그러진다
+/// - #047 히트스톱 중 때린 쪽은 작게 떨린다
+/// - #104 막힌 행동을 눌러도 반응한다 (몸이 움찔하고 어두워진다)
 /// </summary>
 public class PlayerView : PlayerAbility
 {
@@ -29,6 +36,33 @@ public class PlayerView : PlayerAbility
     SpriteRenderer[] sortedRenderers;
     int[] baseSortingOrders;
 
+    [Header("Pose (桜井 #049 #062 #077 #120)")]
+    [Tooltip("공격 준비: 뒤로 젖히는 각도")]
+    public float windupTilt = 10f;
+    [Tooltip("공격 준비: 손에 든 도끼를 치켜드는 각도")]
+    public float windupAxeRaise = 85f;
+    [Tooltip("공격이 나간 순간: 앞으로 숙이는 각도")]
+    public float strikeTilt = 14f;
+    [Tooltip("공격이 나간 순간: 도끼를 찍어 내리는 각도")]
+    public float strikeAxeDrop = 70f;
+    [Tooltip("팔로스루: 공격 뒤 남은 시간 중 이 비율 동안 찍어 내린 자세를 붙잡는다")]
+    [Range(0f, 1f)] public float followThroughHold = 0.45f;
+    [Tooltip("3타, 패링 베기 같은 강한 일격의 자세 배율")]
+    public float heavyPoseScale = 1.4f;
+    [Tooltip("착지: 이 낙하 속도에서 가장 크게 찌그러진다")]
+    public float landSquashSpeed = 22f;
+    public float landSquashMax = 0.28f;
+    public float landSquashTime = 0.16f;
+    public float takeoffStretch = 0.14f;
+    public float takeoffStretchTime = 0.12f;
+    [Tooltip("히트스톱 중 때린 쪽(주인공)이 떨리는 폭 (맞은 쪽보다 작게)")]
+    public float stopJitter = 0.035f;
+
+    float landTimer, landAmount, takeoffTimer, deniedTimer;
+
+    /// <summary>손에 든 도끼의 추가 각도 (+면 치켜듦, -면 찍어 내림). Axe가 읽는다.</summary>
+    public float AxeAngle { get; private set; }
+
     protected override void Awake()
     {
         base.Awake();
@@ -52,12 +86,14 @@ public class PlayerView : PlayerAbility
         var visual = P.visual;
         if (!visual) return;
         var state = State;
+        AxeAngle = 0f;
         if (state == PlayerState.WallStick || state == PlayerState.WallExit)
         {
             // 벽에 박혀 있는 동안은 벽 쪽을 바라본 채 고정 (빠져나올 때 살짝 떨린다)
             float jitter = state == PlayerState.WallExit ? Random.Range(-0.04f, 0.04f) : 0f;
             visual.localScale = new Vector3(P.WallStick.ImpactDirX, 1f, 1f);
             visual.localPosition = new Vector3(jitter, 0f, 0f);
+            visual.localRotation = Quaternion.identity;
             return;
         }
         if (P.AxeSkills.YankWindingUp)
@@ -65,21 +101,146 @@ public class PlayerView : PlayerAbility
             // 사슬을 움켜쥐고 몸을 뒤로 젖힌다
             visual.localScale = new Vector3(Facing * 1.06f, 0.9f, 1f);
             visual.localPosition = new Vector3(-Facing * 0.12f, 0f, 0f);
+            visual.localRotation = Quaternion.identity;
             return;
         }
         // 슈퍼 점프를 모으는 동안 웅크린다
-        float squash = (state == PlayerState.SuperJumpCharge ? 1f - 0.25f * Motor.SuperJumpT : 1f) * posture;
-        visual.localScale = new Vector3(Facing, squash, 1f);
-        visual.localPosition = Vector3.zero;
+        float sy = (state == PlayerState.SuperJumpCharge ? 1f - 0.25f * Motor.SuperJumpT : 1f) * posture;
+        float sx = 1f, ox = 0f, tilt = 0f; // tilt: +면 뒤로 젖힘 (바라보는 쪽 기준)
+
+        if (state == PlayerState.Attack) AttackPose(ref sx, ref sy, ref ox, ref tilt);
+
+        // 점프할 때 늘어나고, 착지할 때 찌그러진다 (부피를 유지하도록 가로는 반대로)
+        float dt = Time.deltaTime;
+        if (landTimer > 0f)
+        {
+            landTimer -= dt;
+            float k = Mathf.Clamp01(landTimer / landSquashTime);
+            float q = landAmount * k * k;
+            sy *= 1f - q;
+            sx *= 1f + q * 0.8f;
+        }
+        if (takeoffTimer > 0f)
+        {
+            takeoffTimer -= dt;
+            float k = Mathf.Clamp01(takeoffTimer / takeoffStretchTime);
+            sy *= 1f + takeoffStretch * k;
+            sx *= 1f - takeoffStretch * 0.5f * k;
+        }
+        // 막힌 행동: 움찔
+        if (deniedTimer > 0f)
+        {
+            deniedTimer -= Time.unscaledDeltaTime;
+            ox += Mathf.Sin(deniedTimer * 90f) * 0.05f;
+        }
+        // 히트스톱: 때린 쪽은 작게 떨린다 (땅 위면 가로로만)
+        float j = CameraRig.StopJitter(stopJitter);
+
+        visual.localScale = new Vector3(Facing * sx, sy, 1f);
+        visual.localPosition = new Vector3(Facing * ox + j, Motor.Grounded ? 0f : j * 0.5f, 0f);
+        visual.localRotation = Quaternion.Euler(0f, 0f, Facing * tilt);
+    }
+
+    /// <summary>
+    /// 공격 자세: 준비(첫 프레임부터 바로 크게 젖힘, 모을수록 조금 더) → 공격(앞으로 크게 숙여 찍음) → 팔로스루(붙잡았다가 돌아옴).
+    /// 발을 축으로 기울인다 (Visual의 원점이 발이다).
+    /// </summary>
+    void AttackPose(ref float sx, ref float sy, ref float ox, ref float tilt)
+    {
+        var m = P.Melee;
+        float heavy = m.HeavyStrike ? heavyPoseScale : 1f;
+        bool horizontal = m.Style == AttackStyle.Horizontal && !m.IsChargedSlam;
+        if (m.Charging)
+        {
+            // 차지: 도끼를 머리 위로 치켜들고 몸을 뒤로 크게 젖힌 채 버틴다. 모을수록 더 젖히고, 가득 차면 떨린다
+            float c = m.ChargeLevel;
+            float w = heavyPoseScale * (1f + 0.35f * c);
+            tilt = windupTilt * w;
+            ox = -0.12f * w + (c >= 1f ? Mathf.Sin(Time.time * 70f) * 0.025f : 0f);
+            sy *= 1f + 0.05f * w;
+            sx *= 1f - 0.03f * w;
+            AxeAngle = windupAxeRaise * (1.2f + 0.25f * c);
+            return;
+        }
+        if (m.Winding)
+        {
+            float w = (0.8f + 0.2f * m.WindupT) * heavy; // 1프레임째에 이미 80%
+            if (horizontal)
+            {
+                // 가로 베기: 도끼를 옆으로 끌어당겨 허리를 비튼다 (머리 위로 들지 않는다)
+                tilt = windupTilt * 0.3f * w;
+                ox = -0.08f * w;
+                sx *= 1f - 0.05f * w;
+                AxeAngle = 35f * w;
+                return;
+            }
+            tilt = windupTilt * w;
+            ox = -0.1f * w;
+            sy *= 1f + 0.06f * w;
+            sx *= 1f - 0.04f * w;
+            AxeAngle = windupAxeRaise * Mathf.Min(w, 1.2f);
+            return;
+        }
+        float span = Mathf.Max(0.01f, m.StrikeSpan);
+        float hold = span * followThroughHold;
+        float e = m.SinceStrike;
+        float k = e <= hold ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (e - hold) / Mathf.Max(0.01f, span - hold));
+        if (horizontal)
+        {
+            // 가로 베기: 앞으로 휘둘러 낸다. 몸은 낮추지 않고 살짝만 쏠린다
+            tilt = -strikeTilt * 0.35f * k;
+            ox = 0.1f * k;
+            sx *= 1f + 0.05f * k;
+            AxeAngle = -35f * k;
+            return;
+        }
+        float kh = k * heavy * (m.IsChargedSlam ? 1f + 0.3f * m.ChargeLevel : 1f);
+        tilt = -strikeTilt * kh;
+        ox = 0.12f * kh;
+        sy *= 1f - 0.08f * kh;
+        sx *= 1f + 0.08f * kh;
+        AxeAngle = -strikeAxeDrop * k * (m.IsChargedSlam ? 1.3f : 1f);
+    }
+
+    /// <summary>착지 (PlayerMotor): 떨어진 속도만큼 찌그러지고, 무거우면 흙먼지가 인다.</summary>
+    public void Land(float fallSpeed)
+    {
+        float k = Mathf.Clamp01(fallSpeed / Mathf.Max(0.1f, landSquashSpeed));
+        if (k < 0.15f) return;
+        landAmount = landSquashMax * k;
+        landTimer = landSquashTime;
+        takeoffTimer = 0f;
+        Effects.Dust(new Vector2(transform.position.x, col.bounds.min.y), k, new Color(0.45f, 0.43f, 0.38f, 0.7f));
+    }
+
+    /// <summary>땅을 박차고 뛰어오른 순간 (PlayerMotor).</summary>
+    public void Takeoff()
+    {
+        takeoffTimer = takeoffStretchTime;
+        landTimer = 0f;
+    }
+
+    /// <summary>눌렀지만 막힌 행동 (디버프, 가드 등): 아무 반응이 없지 않게 움찔한다 (桜井 #104).</summary>
+    public void Denied()
+    {
+        deniedTimer = 0.14f;
     }
 
     Color BodyColor()
     {
         var shield = P.Shield;
         if (shield.Hurt) return new Color(0.9f, 0.25f, 0.2f);
+        if (deniedTimer > 0f) return Color.Lerp(baseColor, Color.black, 0.35f);
         Color c = State == PlayerState.Charge ? Color.Lerp(baseColor, chargeColor, P.Charge.ChargeLevel) : baseColor;
         if (shield.ParrySlashReady) c = Color.Lerp(c, new Color(1f, 0.97f, 0.85f), 0.35f + 0.25f * Mathf.Sin(Time.time * 30f));
         if (Motor.Hanging) c = Color.Lerp(c, new Color(0.85f, 0.95f, 1f), 0.6f); // 슈퍼 점프 최고점: 지금 내려찍으면 최대
+        if (P.Melee.Charging)
+        {
+            // 차지: 모을수록 달아오르고, 가득 차면 깜박인다 (지금 떼면 최대)
+            float lv = P.Melee.ChargeLevel;
+            float glow = lv >= 1f ? 0.55f + 0.25f * Mathf.Sin(Time.time * 28f) : 0.45f * lv;
+            c = Color.Lerp(c, new Color(1f, 0.78f, 0.4f), glow);
+        }
         return c;
     }
 
@@ -143,25 +304,34 @@ public class PlayerView : PlayerAbility
         }
     }
 
-    /// <summary>벽에 박혀 있는 동안 몸(과 손에 든 도끼)을 벽보다 뒤에 그려서, 파고든 부분이 벽 속에 있는 것처럼 보이게 한다.</summary>
+    /// <summary>
+    /// 벽에 박혀 있는 동안 몸(과 손에 든 도끼)을 벽보다 뒤에 그려서, 파고든 부분이 벽 속에 있는 것처럼 보이게 한다.
+    /// 박힐 때마다 지금 몸에 붙은 그림을 다시 모은다 (디버프의 돌판, 띠처럼 붙었다 사라지는 그림이 있다).
+    /// 박혀 있는 동안 사라진 그림(중압 돌판이 벽 충돌로 깨짐 등)은 되돌릴 때 건너뛴다.
+    /// </summary>
     public void SetBehindWall(bool behind)
     {
+        if (behind == behindWall) return; // 두 번 낮추거나 두 번 되돌리지 않는다
         behindWall = behind;
-        if (sortedRenderers == null)
+        if (behind)
         {
-            if (!behind || !P.visual) return;
+            if (!P.visual) return;
             var list = new List<SpriteRenderer>();
             list.AddRange(P.visual.GetComponentsInChildren<SpriteRenderer>(true));
             if (P.axe) list.AddRange(P.axe.visual.GetComponentsInChildren<SpriteRenderer>(true));
+            list.Remove(shieldRenderer); // 방패는 앞/뒤에 따라 sortingOrder가 바뀌므로 UpdateShield가 behindWall을 보고 정한다
             sortedRenderers = list.ToArray();
             baseSortingOrders = new int[sortedRenderers.Length];
-            for (int i = 0; i < sortedRenderers.Length; i++) baseSortingOrders[i] = sortedRenderers[i].sortingOrder;
+            for (int i = 0; i < sortedRenderers.Length; i++)
+            {
+                baseSortingOrders[i] = sortedRenderers[i].sortingOrder;
+                sortedRenderers[i].sortingOrder -= 20;
+            }
+            return;
         }
+        if (sortedRenderers == null) return;
         for (int i = 0; i < sortedRenderers.Length; i++)
-        {
-            // 방패는 앞/뒤에 따라 sortingOrder가 바뀌므로 UpdateShield가 behindWall을 보고 정한다
-            if (sortedRenderers[i] == shieldRenderer) continue;
-            sortedRenderers[i].sortingOrder = baseSortingOrders[i] - (behind ? 20 : 0);
-        }
+            if (sortedRenderers[i]) sortedRenderers[i].sortingOrder = baseSortingOrders[i];
+        sortedRenderers = null;
     }
 }

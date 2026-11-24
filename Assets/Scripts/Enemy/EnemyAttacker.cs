@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// 방패 시험용 단순 공격 (Enemy에 붙인다). 3~4주차 적 AI의 바탕.
-/// 대기 → (주인공이 사거리 안) 공격 예고(몸이 노랗게) → 공격 → 쿨다운.
+/// 적의 공격 한 동작: 예고(몸이 노랗게) → 공격 → 쿨다운. 수치는 Enemy.data(EnemyData)에서 읽는다.
+/// 언제 공격해도 되는지는 EnemyBrain이 정한다(Allowed: 교전 중일 때만). Brain이 없는 적(도둑)은 늘 허락된 상태.
 /// 맞거나 밀리거나 스턴되면 예고가 끊긴다.
 /// - Melee: 바로 앞을 내려친다. 예고가 끝날 때 주인공이 아직 닿는 거리면 공격이 들어간다.
 /// - Ranged: 주인공 쪽으로 투사체를 쏜다.
@@ -31,10 +31,16 @@ public class EnemyAttacker : MonoBehaviour
     [Tooltip("이 공격에 맞으면(피격) 붙는 디버프. 비우면 디버프 없음")]
     public DebuffDef payload;
 
+    [Tooltip("0 이상이면 데이터 대신 이 공격 사거리를 쓴다 (배치마다 다르게)")]
+    public float rangeOverride = -1f;
+
     /// <summary>원거리 공격 속도 배율 (현상금 표식이 붙으면 빨라진다).</summary>
     public static float RangedTempo = 1f;
 
-    /// <summary>공격 예고 중 (EnemyChaser 등이 그동안 멈춘다).</summary>
+    /// <summary>새 공격을 시작해도 되는가 (EnemyBrain이 교전 중일 때만 켠다). 이미 시작한 예고는 끝까지 간다.</summary>
+    [System.NonSerialized] public bool Allowed = true;
+
+    /// <summary>공격 예고 중 (EnemyBrain 등이 그동안 멈춘다).</summary>
     public bool Winding => winding;
 
     Enemy self;
@@ -44,6 +50,21 @@ public class EnemyAttacker : MonoBehaviour
     void Awake()
     {
         self = GetComponent<Enemy>();
+        var d = self.data;
+        if (d)
+        {
+            kind = d.kind;
+            range = d.range;
+            meleeReach = d.meleeReach;
+            telegraphTime = d.telegraphTime;
+            cooldown = d.cooldown;
+            verticalRange = d.verticalRange;
+            projectileSpeed = d.projectileSpeed;
+            reflectedDamage = d.reflectedDamage;
+            projectileColor = d.projectileColor;
+            payload = d.payload;
+        }
+        if (rangeOverride >= 0f) range = rangeOverride;
         timer = Random.Range(0.3f, cooldown); // 여럿이 한꺼번에 치지 않게 엇갈린다
     }
 
@@ -68,7 +89,7 @@ public class EnemyAttacker : MonoBehaviour
         if (!winding)
         {
             self.telegraph = 0f;
-            if (timer <= 0f && inRange)
+            if (Allowed && timer <= 0f && inRange)
             {
                 winding = true;
                 timer = telegraphTime;

@@ -15,7 +15,7 @@ public static class PrototypeSceneBuilder
     const string SpritePath = "Assets/Art/Placeholder/Square.png";
     const string MaterialPath = "Assets/Settings/NoFriction.physicsMaterial2D";
 
-    const int GroundLayer = 6, PlayerLayer = 7, EnemyLayer = 8;
+    const int GroundLayer = Layers.Ground, PlayerLayer = Layers.Player, EnemyLayer = Layers.Enemy, GruntLayer = Layers.Grunt;
 
     static Sprite square;
     static PhysicsMaterial2D noFriction;
@@ -34,8 +34,12 @@ public static class PrototypeSceneBuilder
         EnsureLayer(GroundLayer, "Ground");
         EnsureLayer(PlayerLayer, "Player");
         EnsureLayer(EnemyLayer, "Enemy");
-        // 적끼리는 부딪힌다 (밀면 서로 밀린다). 압사 줄에 끼었을 때만 PlayerController가 한꺼번에 처리한다.
+        EnsureLayer(GruntLayer, "Grunt");
+        // 베테랑 이상은 서로 부딪힌다 (밀면 서로 밀린다). 압사 줄에 끼었을 때만 PlayerPlow가 한꺼번에 처리한다.
+        // 잡몹끼리는 부딪히지 않는다 (한 번에 여럿이 썰려 나가고 짓뭉개지는 쾌감). 잡몹과 베테랑 이상은 부딪힌다.
         Physics2D.IgnoreLayerCollision(EnemyLayer, EnemyLayer, false);
+        Physics2D.IgnoreLayerCollision(GruntLayer, GruntLayer, true);
+        Physics2D.IgnoreLayerCollision(GruntLayer, EnemyLayer, false);
         square = EnsureSquareSprite();
         noFriction = EnsureNoFriction();
 
@@ -59,12 +63,14 @@ public static class PrototypeSceneBuilder
         // ── 시험 필드 (숫자 키 1~7로 이동, 누르면 그 필드를 처음부터) ──
         // 1~6: 쉬운 기술부터 차례로 (1 이동·평타·슈퍼 점프·내려찍기 → 2 관성 돌진 → 3 도끼 기본 → 4 도끼 고급 → 5 방패와 적 → 6 디버프)
         // 7: 모든 기술을 한 번씩 쓰며 끝까지 가는 종합 교장
+        // 8: 평지에서 적을 한 마리씩 만나며 공격과 디버프에 대응해 보는 대응 연습장
+        // 9: 방패병 (차지 공격, 관성 돌진 막기, Q 도끼 돌진)
         // 높이 기준: 슈퍼 점프 최대 4.5칸. 올라가야 하는 곳은 4.5 미만, 슈퍼 점프로 넘으면 안 되는 벽은 5 이상.
         var data = LoadData();
         var fields = new GameObject("Fields").transform;
         var guide = new GameObject("FieldGuide").AddComponent<FieldGuide>();
         var sections = new List<FieldGuide.Section>();
-        var spawns = new Transform[8];
+        var spawns = new Transform[10];
         BuildField1(fields, spawns, sections);
         BuildField2(fields, spawns, sections);
         BuildField3(fields, spawns, sections);
@@ -72,6 +78,8 @@ public static class PrototypeSceneBuilder
         BuildField5(fields, spawns, sections);
         BuildField6(fields, spawns, sections, data);
         BuildField7(fields, spawns, sections, data);
+        BuildField8(fields, spawns, sections, data);
+        BuildField9(fields, spawns, sections);
         guide.sections = sections.ToArray();
 
         // ── Player / Axe ──
@@ -134,76 +142,63 @@ public static class PrototypeSceneBuilder
         b.debrisColor = WeakFloorColor;
     }
 
-    /// <summary>허수아비 (feet = 발 높이).</summary>
+    // ── 적 배치: 종류별 수치는 EnemyData 에셋(Assets/Settings/Data/Enemies)에 있다 ──
+
+    /// <summary>허수아비 (feet = 발 높이). 공격하지 않는다.</summary>
     static void Dummies(Transform p, float feet, params float[] xs)
     {
-        foreach (var x in xs) CreateEnemy(p, new Vector2(x, feet + 0.8f));
+        foreach (var x in xs) PlaceEnemy(p, E.dummy, x, feet);
     }
 
-    static EnemyAttacker Melee(Transform p, float x, float feet)
+    /// <summary>근접 베테랑: 다가와 내려친다 (가드, 패링 연습).</summary>
+    static EnemyBrain Melee(Transform p, float x, float feet) => PlaceEnemy(p, E.melee, x, feet).GetComponent<EnemyBrain>();
+
+    /// <summary>원거리 베테랑: 제자리에서 투사체를 쏜다. range ≥ 0이면 이 배치만 사거리를 바꾼다.</summary>
+    static EnemyBrain Ranged(Transform p, float x, float feet, float range = -1f)
     {
-        var a = CreateEnemy(p, new Vector2(x, feet + 0.8f)).AddComponent<EnemyAttacker>();
-        a.kind = EnemyAttacker.Kind.Melee;
-        return a;
+        var go = PlaceEnemy(p, E.ranged, x, feet);
+        if (range >= 0f) go.GetComponent<EnemyAttacker>().rangeOverride = range;
+        return go.GetComponent<EnemyBrain>();
     }
 
-    static EnemyAttacker Ranged(Transform p, float x, float feet, float range = 14f)
-    {
-        var a = CreateEnemy(p, new Vector2(x, feet + 0.8f)).AddComponent<EnemyAttacker>();
-        a.kind = EnemyAttacker.Kind.Ranged;
-        a.range = range;
-        a.verticalRange = 4f;
-        a.telegraphTime = 0.7f;
-        a.cooldown = 2.2f;
-        return a;
-    }
+    /// <summary>디버프를 거는 원거리 엘리트 (디버프마다 에셋이 따로 있다).</summary>
+    static EnemyBrain Caster(Transform p, float x, float feet, EnemyData data) => PlaceEnemy(p, data, x, feet).GetComponent<EnemyBrain>();
 
-    static readonly Vector2 EliteSize = new(0.75f, 1.45f);   // 엘리트: 주인공 어깨 높이
-    static readonly Vector2 GruntSize = new(0.65f, 1.0f);    // 잡몹: 주인공 골반 높이
-
-    /// <summary>디버프를 거는 원거리 엘리트.</summary>
-    static void Caster(Transform p, string name, float x, float feet, DebuffDef def, Color c)
-    {
-        var go = CreateEnemy(p, new Vector2(x, feet + EliteSize.y * 0.5f), EliteSize, Color.Lerp(EnemyColor, c, 0.6f), name);
-        var a = go.AddComponent<EnemyAttacker>();
-        a.kind = EnemyAttacker.Kind.Ranged;
-        a.range = 7f;
-        a.verticalRange = 4f;
-        a.telegraphTime = 0.8f;
-        a.cooldown = 3.5f;
-        a.projectileSpeed = 8f;
-        a.projectileColor = c;
-        a.payload = def;
-    }
-
+    /// <summary>약탈 도둑 (엘리트). 움직임은 EnemyThief가 맡는다 (EnemyBrain 없음).</summary>
     static void Thief(Transform p, float x, float feet, FieldData data)
     {
-        var go = CreateEnemy(p, new Vector2(x, feet + EliteSize.y * 0.5f), EliteSize, new Color(0.85f, 0.7f, 0.25f), "Thief");
-        go.GetComponent<EnemyHealth>().maxHp = 4;
-        var a = go.AddComponent<EnemyAttacker>();
-        a.kind = EnemyAttacker.Kind.Melee;
-        a.range = 1.4f;
-        a.meleeReach = 1.8f;
-        a.telegraphTime = 0.45f;
-        a.cooldown = 1.2f;
-        a.payload = data.loot;
+        var go = PlaceEnemy(p, E.thief, x, feet, brain: false);
         go.AddComponent<EnemyThief>().smokeDef = data.blind;
     }
 
-    /// <summary>잡몹: 골반 높이, 도끼 한 방, 가까이 오면 달려들어 내려친다.</summary>
-    static GameObject Grunt(Transform p, float x, float feet, bool respawns, float detectRange = 30f)
+    /// <summary>
+    /// 방패병 (엘리트): 정면 방패(EnemyShield)로 평타와 던진 도끼를 막고, 관성 돌진에 정면에서 버틴다(ChargeBlocker).
+    /// 차지 공격이나 Q 도끼 돌진으로 방패를 가른다. 돌진에 버티기는 따로 떼어 다른 엘리트에 붙일 수 있다.
+    /// </summary>
+    static EnemyBrain ShieldBearer(Transform p, float x, float feet)
     {
-        var go = CreateEnemy(p, new Vector2(x, feet + GruntSize.y * 0.5f), GruntSize, new Color(0.8f, 0.42f, 0.3f), "Grunt");
-        var h = go.GetComponent<EnemyHealth>();
-        h.maxHp = 1;
-        h.respawns = respawns;
-        var atk = go.AddComponent<EnemyAttacker>();
-        atk.kind = EnemyAttacker.Kind.Melee;
-        atk.range = 1.3f;
-        atk.meleeReach = 1.6f;
-        atk.telegraphTime = 0.5f;
-        atk.cooldown = 1.6f;
-        go.AddComponent<EnemyChaser>().detectRange = detectRange;
+        var go = PlaceEnemy(p, E.shieldBearer, x, feet);
+        go.AddComponent<EnemyShield>();
+        go.AddComponent<ChargeBlocker>();
+        return go.GetComponent<EnemyBrain>();
+    }
+
+    /// <summary>잡몹: 골반 높이, 도끼 한 방, 발견하면 달려들어 내려친다. 잡몹끼리는 부딪히지 않는다.</summary>
+    static GameObject Grunt(Transform p, float x, float feet, float detectRange = -1f)
+    {
+        var go = PlaceEnemy(p, E.grunt, x, feet);
+        go.GetComponent<EnemyBrain>().detectRangeOverride = detectRange;
+        return go;
+    }
+
+    /// <summary>데이터대로 적을 만들어 발 높이 feet에 세운다. 공격하는 적이면 EnemyAttacker, brain이면 EnemyBrain을 붙인다.</summary>
+    static GameObject PlaceEnemy(Transform p, EnemyData data, float x, float feet, bool brain = true)
+    {
+        var go = CreateEnemy(p, new Vector2(x, feet + data.size.y * 0.5f), data.size, data.color, data.name);
+        go.layer = data.Layer;
+        go.GetComponent<Enemy>().data = data;
+        if (data.attacks) go.AddComponent<EnemyAttacker>();
+        if (brain && data.attacks) go.AddComponent<EnemyBrain>();
         return go;
     }
 
@@ -213,6 +208,107 @@ public static class PrototypeSceneBuilder
     static void Checkpoints(Transform p, params Vector2[] feet)
     {
         foreach (var f in feet) Checkpoint(p, f);
+    }
+
+    /// <summary>적 종류별 수치 에셋 (LoadData에서 채운다).</summary>
+    class EnemySet
+    {
+        public EnemyData dummy, melee, ranged, grunt, bountyGrunt, thief, shieldBearer;
+        public EnemyData casterShackle, casterBind, casterWeight, casterBounty, casterSmoke;
+    }
+
+    static EnemySet E;
+
+    static readonly Vector2 EliteSize = new(0.75f, 1.45f);   // 엘리트: 주인공 어깨 높이
+    static readonly Vector2 GruntSize = new(0.65f, 1.0f);    // 잡몹: 주인공 골반 높이
+    static readonly Color GruntColor = new(0.8f, 0.42f, 0.3f);
+
+    /// <summary>
+    /// 적 수치 에셋. 이미 있으면 그대로 쓴다 (조정한 수치를 덮어쓰지 않는다). 새로 만들 때의 값은 이전 시험 필드의 값과 같다.
+    /// </summary>
+    static void LoadEnemies(FieldData d)
+    {
+        E = new EnemySet
+        {
+            dummy = EnsureEnemy("Dummy", x => { x.grade = EnemyGrade.Veteran; x.attacks = false; }),
+            melee = EnsureEnemy("Melee", x =>
+            {
+                x.grade = EnemyGrade.Veteran;
+                x.kind = EnemyAttacker.Kind.Melee;
+                x.detectRange = 8f; x.chaseSpeed = 1.8f; x.stopRange = 1.4f;
+            }),
+            ranged = EnsureEnemy("Ranged", x =>
+            {
+                x.grade = EnemyGrade.Veteran;
+                x.kind = EnemyAttacker.Kind.Ranged;
+                x.range = 14f; x.verticalRange = 4f; x.telegraphTime = 0.7f; x.cooldown = 2.2f;
+                x.detectRange = 14f;
+            }),
+            grunt = EnsureEnemy("Grunt", x => ConfigureGrunt(x, true)),
+            bountyGrunt = EnsureEnemy("BountyGrunt", x => ConfigureGrunt(x, false)),
+            thief = EnsureEnemy("Thief", x =>
+            {
+                x.grade = EnemyGrade.Elite;
+                x.size = EliteSize; x.color = new Color(0.85f, 0.7f, 0.25f);
+                x.maxHp = 4;
+                x.kind = EnemyAttacker.Kind.Melee;
+                x.range = 1.4f; x.meleeReach = 1.8f; x.telegraphTime = 0.45f; x.cooldown = 1.2f;
+                x.payload = d.loot;
+            }),
+            shieldBearer = EnsureEnemy("ShieldBearer", x =>
+            {
+                // 디버프 엘리트와 같은 등급(크기, 충돌), 공격은 잡몹과 같은 평타. 방패는 EnemyShield, 돌진에 버티기는 ChargeBlocker
+                x.grade = EnemyGrade.Elite;
+                x.size = EliteSize; x.color = new Color(0.55f, 0.5f, 0.46f);
+                x.kind = EnemyAttacker.Kind.Melee;
+                x.range = 1.3f; x.meleeReach = 1.6f; x.telegraphTime = 0.5f; x.cooldown = 1.6f;
+                x.detectRange = 8f; x.chaseSpeed = 1.6f; x.stopRange = 1.2f;
+            }),
+            casterShackle = CasterData("Caster_Shackle", d.shackle, new Color(0.9f, 0.2f, 0.25f)),
+            casterBind = CasterData("Caster_Bind", d.bind, new Color(0.7f, 0.35f, 1f)),
+            casterWeight = CasterData("Caster_Weight", d.weight, new Color(0.55f, 0.5f, 0.45f)),
+            casterBounty = CasterData("Caster_Bounty", d.bounty, new Color(0.95f, 0.4f, 0.1f)),
+            casterSmoke = CasterData("Caster_Smoke", d.blind, new Color(0.25f, 0.25f, 0.28f)),
+        };
+
+        static void ConfigureGrunt(EnemyData x, bool respawns)
+        {
+            x.grade = EnemyGrade.Grunt;
+            x.size = GruntSize; x.color = GruntColor;
+            x.maxHp = 1; x.respawns = respawns;
+            x.kind = EnemyAttacker.Kind.Melee;
+            x.range = 1.3f; x.meleeReach = 1.6f; x.telegraphTime = 0.5f; x.cooldown = 1.6f;
+            x.detectRange = 30f; x.loseRange = 40f; x.noticeTime = 0.2f;
+            x.chaseSpeed = 3.4f; x.stopRange = 1.2f;
+        }
+
+        // 디버프를 거는 원거리 엘리트 (사거리 7)
+        static EnemyData CasterData(string name, DebuffDef payload, Color c) => EnsureEnemy(name, x =>
+        {
+            x.grade = EnemyGrade.Elite;
+            x.size = EliteSize; x.color = Color.Lerp(EnemyColor, c, 0.6f);
+            x.kind = EnemyAttacker.Kind.Ranged;
+            x.range = 7f; x.verticalRange = 4f; x.telegraphTime = 0.8f; x.cooldown = 3.5f;
+            x.projectileSpeed = 8f; x.projectileColor = c;
+            x.payload = payload;
+            x.detectRange = 7f;
+        });
+    }
+
+    const string EnemyDataDir = "Assets/Settings/Data/Enemies";
+
+    static EnemyData EnsureEnemy(string name, System.Action<EnemyData> configure)
+    {
+        string path = $"{EnemyDataDir}/{name}.asset";
+        var data = AssetDatabase.LoadAssetAtPath<EnemyData>(path);
+        if (data) return data;
+        Directory.CreateDirectory(EnemyDataDir);
+        data = ScriptableObject.CreateInstance<EnemyData>();
+        data.color = EnemyColor;
+        configure(data);
+        AssetDatabase.CreateAsset(data, path);
+        AssetDatabase.SaveAssets();
+        return data;
     }
 
     class FieldData
@@ -236,6 +332,7 @@ public static class PrototypeSceneBuilder
             blind = EnsureDebuff<BlindDef>("Blind", x => { x.displayName = "실명"; x.part = BodyPart.Sight; }),
             loot = EnsureDebuff<LootDef>("Loot", x => { x.displayName = "약탈"; x.part = BodyPart.Gear; x.maxStacks = 2; }),
         };
+        LoadEnemies(d);
         d.bounty.gruntPrefab = EnsureGruntPrefab();
         EditorUtility.SetDirty(d.bounty);
         AssetDatabase.SaveAssets();
@@ -336,10 +433,10 @@ public static class PrototypeSceneBuilder
         var enemies = new GameObject("F5_Enemies").transform;
         enemies.SetParent(f);
         Ranged(enemies, 501f, 0f);                          // 시작 지점 뒤: 등 방패가 막는다
-        Melee(enemies, 511f, 0f);
-        Melee(enemies, 513f, 0f);
+        Melee(enemies, 511f, 0f).holdGround = true;         // 방패 연습: 제자리에서 기다린다
+        Melee(enemies, 513f, 0f).holdGround = true;
         Ranged(enemies, 527f, 0f);                          // 앞 멀리: 투사체 반사
-        for (int i = 0; i < 5; i++) Grunt(enemies, 545f + i * 1.5f, 0f, true, 10f); // 잡몹 무리
+        for (int i = 0; i < 5; i++) Grunt(enemies, 545f + i * 1.5f, 0f, 10f); // 잡몹 무리
         spawns[5] = Spawn(fields, "Spawn_5", new Vector2(507f, 0f));
 
         Hint(s, 500f, 518f, "5-1 방패", "R로 방패를 손에 든다 (전환 중 무방비). 우클릭을 누르는 순간 패링, 누르고 있으면 가드. 근접 적이 노랗게 달아오를 때 패링하면 충격파로 스턴 + 다음 평타가 패링 베기. 방패를 등에 메면 뒤에서 오는 투사체를 막는다.");
@@ -360,11 +457,11 @@ public static class PrototypeSceneBuilder
         Wall(f, "F6_Wall_Right", 670f, 671f, -6f, 9f);
         var enemies = new GameObject("F6_Enemies").transform;
         enemies.SetParent(f);
-        Caster(enemies, "Caster_Shackle", 609f, 0f, d.shackle, new Color(0.9f, 0.2f, 0.25f));
-        Caster(enemies, "Caster_Bind", 615f, 0f, d.bind, new Color(0.7f, 0.35f, 1f));
-        Caster(enemies, "Caster_Weight", 621f, 0f, d.weight, new Color(0.55f, 0.5f, 0.45f));
-        Caster(enemies, "Caster_Bounty", 627f, 0f, d.bounty, new Color(0.95f, 0.4f, 0.1f));
-        Caster(enemies, "Caster_Smoke", 633f, 0f, d.blind, new Color(0.25f, 0.25f, 0.28f));
+        Caster(enemies, 609f, 0f, E.casterShackle);
+        Caster(enemies, 615f, 0f, E.casterBind);
+        Caster(enemies, 621f, 0f, E.casterWeight);
+        Caster(enemies, 627f, 0f, E.casterBounty);
+        Caster(enemies, 633f, 0f, E.casterSmoke);
         Thief(enemies, 642f, 0f, d);
         spawns[6] = Spawn(fields, "Spawn_6", new Vector2(603f, 0f));
 
@@ -374,6 +471,65 @@ public static class PrototypeSceneBuilder
         Hint(s, 624f, 630f, "6-4 현상금 표식 (주황)", "화면 끝에서 잡몹이 몰려오고 원거리 공격이 빨라진다. 패링 충격파로 표식을 날려라.");
         Hint(s, 630f, 638f, "6-5 실명 (검은 구체)", "몸 주변만 보인다. 높이 뛰어 내려찍으면 연기가 걷힌다. 연막을 던진 적의 등불을 찾아 처치해도 된다.");
         Hint(s, 638f, 671f, "6-6 약탈", "도둑이 도끼나 방패를 훔쳐 달아난다. 막다른 벽까지 몰아 처치하고 보따리를 주워라. 봉인: 전신 결박(족쇄+무장 봉쇄+중압), 이동 제약 3개, 아무 디버프 5개.");
+    }
+
+    // ───────────────────────── 8번: 대응 연습장 (x 1000~1186) ─────────────────────────
+    /// <summary>
+    /// 평지에 적을 큰 간격(24칸)으로 한 마리씩: 일반 원거리 → 족쇄 → 무장 봉쇄 → 현상금 표식 → 실명 → 중압 → 약탈 도둑.
+    /// 간격은 앞 적의 사거리(원거리 14, 디버프 엘리트 7)보다 넉넉해서 한 번에 한 마리만 상대한다.
+    /// 벽이 필요한 둘은 끝에: 중압(Q로 벽을 들이받아 깨기)과 도둑(막다른 벽으로 몰기)은 오른쪽 끝 벽 하나를 함께 쓴다.
+    /// 중간에는 턱, 구덩이, 벽이 없어 점프나 멈춤 없이 걸어서 간다.
+    /// </summary>
+    static void BuildField8(Transform fields, Transform[] spawns, List<FieldGuide.Section> s, FieldData d)
+    {
+        var f = new GameObject("Field8 (대응 연습장)").transform;
+        f.SetParent(fields);
+        Wall(f, "F8_Wall_Left", 999f, 1000f, -6f, 9f);
+        Ground(f, "F8_Ground", 1000f, 1185f, 0f);
+        Wall(f, "F8_EndWall", 1185f, 1186f, -6f, 9f);        // 도둑의 막다른 길이자 Q로 들이받을 벽
+        var enemies = new GameObject("F8_Enemies").transform;
+        enemies.SetParent(f);
+        // 순찰: 제자리 좌우로 2.5칸씩 오가다 주인공을 발견하면 '!' 후 교전 (간격 24칸이라 순찰해도 겹치지 않는다)
+        const float Patrol = 2.5f;
+        Ranged(enemies, 1022f, 0f).patrolRadiusOverride = Patrol;   // 디버프 없는 원거리: 가드, 패링 반사 연습
+        Caster(enemies, 1046f, 0f, E.casterShackle).patrolRadiusOverride = Patrol;
+        Caster(enemies, 1070f, 0f, E.casterBind).patrolRadiusOverride = Patrol;
+        Caster(enemies, 1094f, 0f, E.casterBounty).patrolRadiusOverride = Patrol;
+        Caster(enemies, 1118f, 0f, E.casterSmoke).patrolRadiusOverride = Patrol;
+        Caster(enemies, 1142f, 0f, E.casterWeight).patrolRadiusOverride = Patrol;
+        Thief(enemies, 1168f, 0f, d);
+        spawns[8] = Spawn(fields, "Spawn_8", new Vector2(1004f, 0f));
+
+        Hint(s, 1000f, 1034f, "8-1 원거리", "투사체를 가드(우클릭 누르고 있기)로 지우거나, 맞는 순간 우클릭을 짧게 눌러 패링하면 쏜 적에게 되돌아간다.");
+        Hint(s, 1034f, 1058f, "8-2 족쇄 (붉은 구체)", "발목이 땅에 사슬로 묶인다. 멀어질수록 느려진다. 사슬을 도끼로 베거나 던져 끊어라.");
+        Hint(s, 1058f, 1082f, "8-3 무장 봉쇄 (보랏빛)", "공격, 던지기, 도끼 기술, 방패 전환을 못 한다. 좌클릭 연타로 몸부림쳐 끊어라.");
+        Hint(s, 1082f, 1106f, "8-4 현상금 표식 (주황)", "잡몹이 몰려오고 원거리 공격이 빨라진다. 근접 공격을 패링해 충격파로 표식을 날려라.");
+        Hint(s, 1106f, 1130f, "8-5 실명 (검은 구체)", "몸 주변만 보인다. 슈퍼 점프 후 내려찍기로 연기를 걷거나, 등불을 든 적을 처치하라.");
+        Hint(s, 1130f, 1155f, "8-6 중압 (잿빛)", "점프가 낮아지고 슈퍼 점프와 관성 돌진을 못 한다. 오른쪽 끝 벽에 도끼를 던져 박고 Q로 들이받아 돌판을 깨라 (도둑을 처리한 뒤여도 된다).");
+        Hint(s, 1155f, 1186f, "8-7 약탈", "도둑이 장비를 훔쳐 달아난다. 오른쪽 끝 벽까지 몰아 처치하고 보따리를 주워라.");
+    }
+
+    // ───────────────────────── 9번: 방패병 (x 1200~1251) ─────────────────────────
+    /// <summary>
+    /// 방패병 둘: 첫째(1216)는 혼자 서 있다 (평타가 막히는 것, 차지 공격으로 방패 가르기, 관성 돌진으로 밀다 멈추는 것).
+    /// 둘째(1238) 앞에는 잡몹 셋, 뒤에는 끝 벽(1250): 잡몹을 돌진으로 밀다 방패병에 부딪혀 충격파로 잡몹이 밀려나는 것, 벽에 도끼를 박고 Q로 방패째 들이받기.
+    /// </summary>
+    static void BuildField9(Transform fields, Transform[] spawns, List<FieldGuide.Section> s)
+    {
+        var f = new GameObject("Field9 (방패병)").transform;
+        f.SetParent(fields);
+        Wall(f, "F9_Wall_Left", 1199f, 1200f, -6f, 9f);
+        Ground(f, "F9_Ground", 1200f, 1250f, 0f);
+        Wall(f, "F9_EndWall", 1250f, 1251f, -6f, 9f);
+        var enemies = new GameObject("F9_Enemies").transform;
+        enemies.SetParent(f);
+        ShieldBearer(enemies, 1216f, 0f);
+        for (int i = 0; i < 3; i++) Grunt(enemies, 1228f + i * 1f, 0f, 6f);
+        ShieldBearer(enemies, 1238f, 0f).holdGround = true; // 벽 앞을 지킨다 (Q 연습)
+        spawns[9] = Spawn(fields, "Spawn_9", new Vector2(1204f, 0f));
+
+        Hint(s, 1200f, 1224f, "9-1 방패병", "정면 방패가 평타와 던진 도끼를 막는다. 관성 돌진으로 들이받으면 데미지 없이 밀려가며 버티고, 돌진은 점점 느려져 멈춘다. 좌클릭을 누르고 있다가(서서, 또는 3타 중에) 떼면 도끼를 내리찍어 방패를 반으로 가른다. 뒤나 위(내려찍기)는 막지 못한다.");
+        Hint(s, 1224f, 1251f, "9-2 방패병과 벽", "잡몹을 관성 돌진으로 밀다 방패병에 부딪히면 충격파로 잡몹이 밀려난다. 방패병 너머 벽에 도끼를 던져 박고 Q로 들이받으면 방패째 뚫는다.");
     }
 
     // ───────────────────────── 7번: 종합 교장 (x 700~901) ─────────────────────────
@@ -404,11 +560,11 @@ public static class PrototypeSceneBuilder
         Wall(f, "F7_TallWall", 800f, 801f, -0.8f, 4.2f);      // 6 높이 5: 관절과 가장자리 잡기
         var enemies = new GameObject("F7_Enemies").transform;
         enemies.SetParent(f);
-        Melee(enemies, 810f, -0.8f);                          // 7 패링
-        Melee(enemies, 812f, -0.8f);
+        Melee(enemies, 810f, -0.8f).holdGround = true;        // 7 패링 (제자리에서 기다린다)
+        Melee(enemies, 812f, -0.8f).holdGround = true;
         Ranged(enemies, 824f, -0.8f, 12f);
-        Caster(enemies, "Caster_Shackle", 832f, -0.8f, d.shackle, new Color(0.9f, 0.2f, 0.25f)); // 8 디버프
-        Caster(enemies, "Caster_Smoke", 837f, -0.8f, d.blind, new Color(0.25f, 0.25f, 0.28f));
+        Caster(enemies, 832f, -0.8f, E.casterShackle); // 8 디버프
+        Caster(enemies, 837f, -0.8f, E.casterSmoke);
         Thief(enemies, 855f, -0.8f, d);                       // 9 도둑 추격
         Wall(f, "F7_DeadEndWall", 880f, 881f, -0.8f, 2.7f);   // 높이 3.5: 도둑은 못 넘고 주인공은 슈퍼 점프로 넘는다 (얇은 벽이라 여유를 둔다)
         var goal = Part(f, "F7_Goal", new Vector2(890f, 0.7f), new Vector2(0.6f, 3f), new Color(1f, 0.85f, 0.35f), 4);
@@ -493,7 +649,7 @@ public static class PrototypeSceneBuilder
         pc.hand = hand;
         pc.body = body;
         pc.groundMask = 1 << GroundLayer;
-        pc.hittableMask = (1 << GroundLayer) | (1 << EnemyLayer);
+        pc.hittableMask = (1 << GroundLayer) | Layers.EnemyMask;
         // 기능 컴포넌트(PlayerInput, PlayerMotor 등)는 PlayerController의 RequireComponent로 함께 붙는다
         pc.GetComponent<PlayerMelee>().attacks = EnsureAttackSet();
         return pc;
@@ -523,11 +679,10 @@ public static class PrototypeSceneBuilder
         axe.visual = visual;
         axe.platform = box;
         axe.groundMask = 1 << GroundLayer;
-        axe.hittableMask = (1 << GroundLayer) | (1 << EnemyLayer);
+        axe.hittableMask = (1 << GroundLayer) | Layers.EnemyMask;
         return axe;
     }
 
-    static GameObject CreateEnemy(Transform parent, Vector2 center) => CreateEnemy(parent, center, new Vector2(0.8f, 1.6f), EnemyColor, "Enemy");
 
     static GameObject CreateEnemy(Transform parent, Vector2 center, Vector2 size, Color color, string name)
     {
@@ -573,16 +728,9 @@ public static class PrototypeSceneBuilder
     /// <summary>현상금 표식으로 추가 스폰되는 잡몹 프리팹: 골반 높이, 도끼 한 방, 달려들어 내려친다, 다시 나타나지 않는다.</summary>
     static GameObject EnsureGruntPrefab()
     {
-        var go = CreateEnemy(null, Vector2.zero, new Vector2(0.65f, 1.0f), new Color(0.8f, 0.42f, 0.3f), "Grunt");
-        go.GetComponent<EnemyHealth>().maxHp = 1;
-        go.GetComponent<EnemyHealth>().respawns = false;
-        var atk = go.AddComponent<EnemyAttacker>();
-        atk.kind = EnemyAttacker.Kind.Melee;
-        atk.range = 1.3f;
-        atk.meleeReach = 1.6f;
-        atk.telegraphTime = 0.5f;
-        atk.cooldown = 1.6f;
-        go.AddComponent<EnemyChaser>();
+        var go = PlaceEnemy(null, E.bountyGrunt, 0f, 0f);
+        go.transform.position = Vector3.zero;
+        go.GetComponent<EnemyBrain>().startAlerted = true; // 화면 끝에서 스폰되자마자 달려든다
         Directory.CreateDirectory(Path.GetDirectoryName(GruntPrefabPath));
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, GruntPrefabPath);
         Object.DestroyImmediate(go);

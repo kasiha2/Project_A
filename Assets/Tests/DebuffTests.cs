@@ -118,6 +118,14 @@ public class DebuffTests : GameplayTestBase
         yield return Tap(q);
         yield return Hold(0.8f, Input());
         Assert.IsFalse(debuffs.Has<WeightDebuff>(), "도끼 돌진으로 벽을 들이받으면 돌판이 깨져야 한다");
+
+        // 돌판이 깨진 뒤에도 벽에서 빠져나올 수 있어야 한다
+        // (박힐 때 모아 둔 그림 목록에 깨진 돌판이 남아 있어, 빠져나오다 예외가 나며 WallExit에 갇히던 버그)
+        Assert.AreEqual(PlayerState.WallStick, player.State, "도끼 돌진으로 벽에 박혀 있어야 한다");
+        yield return Hold(0.5f, Input(1f)); // 벽(왼쪽) 반대쪽으로
+        Assert.AreNotEqual(PlayerState.WallStick, player.State);
+        Assert.AreNotEqual(PlayerState.WallExit, player.State, "벽에서 빠져나와야 한다");
+        Assert.AreEqual(RigidbodyType2D.Dynamic, player.Rb.bodyType);
     }
 
     // ───────── 현상금 표식 ─────────
@@ -139,7 +147,7 @@ public class DebuffTests : GameplayTestBase
         float t = 0f;
         while (t < 10f && debuffs.Has<BountyDebuff>())
         {
-            var grunts = Object.FindObjectsByType<EnemyChaser>();
+            var grunts = Object.FindObjectsByType<EnemyBrain>();
             var near = grunts.Select(g => g.GetComponent<Enemy>()).Where(e => e && e.Alive && e.telegraph > 0.75f).FirstOrDefault();
             Vector2 aim = near ? (Vector2)near.transform.position + Vector2.up : new Vector2(player.transform.position.x + player.Facing * 5f, 1f);
             player.Input.Scripted = new PlayerInput.ScriptedInput { aimPoint = aim, shieldHeld = near };

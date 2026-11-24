@@ -15,12 +15,13 @@ public class PlayerInput : MonoBehaviour
     public float jumpBuffer = 0.12f;
 
     /// <summary>자동 테스트/연출용 입력. 설정되어 있으면 키보드 대신 사용한다.
-    /// jumpHeld/throwHeld/aimHeld/shieldHeld는 누르고 있는 상태, 나머지 버튼은 한 번 읽히면 자동으로 꺼진다.
+    /// jumpHeld/throwHeld/aimHeld/shieldHeld/attackHeld는 누르고 있는 상태, 나머지 버튼은 한 번 읽히면 자동으로 꺼진다.
+    /// 차지 공격: attack(누름)과 attackHeld(누르고 있음)를 함께 켜고, 뗄 때 attackHeld를 끈다.
     /// aimPoint: 마우스 대신 쓸 조준 지점(월드 좌표). (0,0)이면 바라보는 방향으로 조준한다.</summary>
     public struct ScriptedInput
     {
         public float move;
-        public bool up, charge, jumpHeld, throwHeld, aimHeld, shieldHeld, attack, pull, axeDash, slam, shieldSwitch;
+        public bool up, charge, jumpHeld, throwHeld, aimHeld, shieldHeld, attackHeld, attack, pull, axeDash, slam, shieldSwitch;
         public Vector2 aimPoint;
     }
     [System.NonSerialized] public ScriptedInput? Scripted;
@@ -35,6 +36,8 @@ public class PlayerInput : MonoBehaviour
     public bool JumpHeld { get; private set; }
     public bool ThrowHeld { get; private set; }
     public bool ShieldHeld { get; private set; }
+    /// <summary>평타 키를 누르고 있다 (차지 공격: 누르고 있다가 떼면 도끼를 강하게 내리찍는다).</summary>
+    public bool AttackHeld { get; private set; }
     /// <summary>Ctrl을 누르고 있는 조준 모드 (카메라가 마우스 쪽으로 옮겨 간다).</summary>
     public bool AimMode { get; private set; }
 
@@ -93,6 +96,7 @@ public class PlayerInput : MonoBehaviour
             jumpNow = s.jumpHeld;
             throwNow = s.throwHeld;
             shieldNow = s.shieldHeld;
+            AttackHeld = s.attackHeld;
             AimMode = useMouseAim && s.aimHeld;
             HasAimPoint = s.aimPoint != Vector2.zero;
             aimPoint = HasAimPoint ? s.aimPoint : AimOrigin + new Vector2(player.Facing, 0f) * 5f;
@@ -122,6 +126,7 @@ public class PlayerInput : MonoBehaviour
                 AimMode = ctrl;
                 throwNow = kb.kKey.isPressed || (ctrl && lmbHeld);
                 attack = kb.jKey.wasPressedThisFrame || (!ctrl && lmbPressed);
+                AttackHeld = kb.jKey.isPressed || (!ctrl && lmbHeld);
                 shieldNow = mouse != null && mouse.rightButton.isPressed; // 짧게 패링, 누르고 있으면 가드
                 UpdateMouseAimPoint(mouse);
             }
@@ -131,6 +136,7 @@ public class PlayerInput : MonoBehaviour
                 AimMode = false;
                 throwNow = kb.kKey.isPressed || (mouse != null && mouse.rightButton.isPressed);
                 attack = kb.jKey.wasPressedThisFrame || (mouse != null && mouse.leftButton.wasPressedThisFrame);
+                AttackHeld = kb.jKey.isPressed || (mouse != null && mouse.leftButton.isPressed);
                 shieldNow = false;
                 HasAimPoint = false;
             }

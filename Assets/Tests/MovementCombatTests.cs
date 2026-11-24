@@ -96,6 +96,45 @@ public class MovementCombatTests : GameplayTestBase
     }
 
     [UnityTest]
+    public IEnumerator MeleeCombo_AllThreeHitsLand()
+    {
+        // 1·2타에 적이 너무 멀리 밀려 3타가 안 닿던 버그: 세 번 모두 맞아야 한다
+        yield return TeleportAndSettle(new Vector2(105.3f, 0f), 0.4f);
+        var target = EnemiesBetween(106f, 108f)[0];
+        int hits = 0;
+        target.Hit += _ => hits++;
+        Vector2 aim = new(115f, 1f);
+        for (int i = 0; i < 3; i++)
+        {
+            var atk = Input(0f, aim); atk.attack = true;
+            yield return Tap(atk);
+            yield return Hold(0.3f, Input(0f, aim));
+        }
+        yield return Hold(0.8f, Input(0f, aim));
+        Assert.AreEqual(3, hits, "평타 3타가 모두 적에게 닿아야 한다");
+    }
+
+    [UnityTest]
+    public IEnumerator Slam_OntoEnemy_DoesNotGetStuck()
+    {
+        // 발밑에 적이 있으면 땅에 닿지 못해 내려찍기 상태로 갇히던 버그:
+        // 적 위에서 충격파가 터지고, 발밑 적은 옆으로 밀려나 땅에 내려서야 한다
+        yield return TeleportAndSettle(new Vector2(105.3f, 0f), 0.3f);
+        var target = EnemiesBetween(106f, 108f)[0];
+        int hits = 0;
+        target.Hit += _ => hits++;
+        player.TeleportTo(new Vector2(107f, 4f));
+        yield return Hold(0.1f, Input());
+        var slam = Input(); slam.slam = true;
+        yield return Tap(slam);
+        Assert.AreEqual(PlayerState.Slam, player.State);
+        yield return Hold(1.0f, Input());
+        Assert.AreNotEqual(PlayerState.Slam, player.State, "내려찍기가 끝나야 한다");
+        Assert.IsTrue(player.Grounded, "적을 밀어내고 땅에 내려서야 한다");
+        Assert.GreaterOrEqual(hits, 1, "발밑 적이 충격파에 맞아야 한다");
+    }
+
+    [UnityTest]
     public IEnumerator AxeThrow_ReleaseReturnsToHand()
     {
         yield return TeleportAndSettle(new Vector2(204f, 0f), 0.4f);

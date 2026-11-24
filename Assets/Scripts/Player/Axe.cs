@@ -109,7 +109,7 @@ public class Axe : MonoBehaviour
                 SetShown(owner.Equipment.HasAxe); // 약탈당하면 손에 도끼가 없다
                 // 바라보는 방향에 맞춰 좌우 반전 후 앞쪽으로 기울인다
                 visual.localScale = new Vector3(owner.Facing, 1f, 1f);
-                visual.localRotation = Quaternion.Euler(0f, 0f, -35f * owner.Facing);
+                visual.localRotation = Quaternion.Euler(0f, 0f, (-35f + owner.View.AxeAngle) * owner.Facing); // 공격 자세: 치켜듦 / 찍어 내림
                 break;
             case AxeState.Flying:
                 Fly(dt);

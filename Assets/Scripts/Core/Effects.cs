@@ -56,14 +56,106 @@ public static class Effects
         }
     }
 
+    /// <summary>
+    /// 파편. 桜井 #222: 같은 모양이 반복되면 가짜 같으므로 크기와 비율을 제각각으로 하고, 어두운 조각을 섞는다.
+    /// </summary>
     public static void Debris(Bounds bounds, Color color, int count, Vector2 bias = default, float spread = 1f)
     {
+        Color dark = new(color.r * 0.45f, color.g * 0.45f, color.b * 0.45f, color.a);
         for (int i = 0; i < count; i++)
         {
             Vector2 p = new(Random.Range(bounds.min.x, bounds.max.x), Random.Range(bounds.min.y, bounds.max.y));
-            float s = Random.Range(0.15f, 0.4f);
-            FxPiece.Spawn(p, new Vector2(s, s), color, 8).Fade(1.2f)
+            float s = Random.Range(0.12f, 0.42f);
+            Vector2 size = new(s, s * Random.Range(0.35f, 1.3f));
+            FxPiece.Spawn(p, size, i % 4 == 3 ? dark : color, 8, Random.Range(0f, 90f)).Fade(Random.Range(0.9f, 1.4f))
                 .Throw(bias + new Vector2(Random.Range(-5f, 5f), Random.Range(3f, 9f)) * spread, Random.Range(-720f, 720f));
+        }
+    }
+
+    static readonly Color MarkDark = new(0.12f, 0.06f, 0.04f, 0.95f);
+
+    /// <summary>
+    /// 히트 마크 (桜井 #130): 겹친 자리에서, 밝은 별 + 어두운 테두리(밝은 배경에서도 보이게) + 공격 방향으로 튀는 불티.
+    /// 히트스톱 중에도 움직이도록 실제 시간으로 돌고, 빨리 사라진다. power는 데미지 정도(1~3).
+    /// </summary>
+    public static void HitMark(Vector2 point, Vector2 dir, float power = 1f, Color? tint = null)
+    {
+        Color core = tint ?? new Color(1f, 0.93f, 0.7f, 1f);
+        if (dir.sqrMagnitude < 0.0001f) dir = Vector2.right;
+        dir.Normalize();
+        float len = 0.7f + 0.25f * Mathf.Min(power, 4f);
+        float life = 0.09f + 0.015f * Mathf.Min(power, 4f);
+        Vector2 c = point + dir * 0.12f; // 맞은 방향으로 조금 밀어 낸 자리
+        float baseAngle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + Random.Range(-12f, 12f);
+        for (int i = 0; i < 4; i++)
+        {
+            float a = baseAngle + i * 45f;
+            float l = i % 2 == 0 ? len : len * 0.6f; // 길고 짧은 가시를 번갈아 (메리하리)
+            FxPiece.Spawn(c, new Vector2(l * 0.5f, 0.2f), MarkDark, 13, a).Unscaled().Fade(life, new Vector3(l * 1.15f, 0.06f, 1f));
+            FxPiece.Spawn(c, new Vector2(l * 0.45f, 0.12f), core, 14, a).Unscaled().Fade(life, new Vector3(l, 0.03f, 1f));
+        }
+        // 불티: 공격이 나간 쪽으로 부채꼴
+        int sparks = 3 + Mathf.RoundToInt(Mathf.Min(power, 4f));
+        for (int i = 0; i < sparks; i++)
+        {
+            float a = Mathf.Atan2(dir.y, dir.x) + Random.Range(-0.75f, 0.75f);
+            Vector2 d = new(Mathf.Cos(a), Mathf.Sin(a));
+            float dist = Random.Range(0.6f, 1.2f) * (0.8f + 0.2f * power);
+            FxPiece.Spawn(c, new Vector2(0.22f, 0.06f), core, 14, a * Mathf.Rad2Deg).Unscaled()
+                .Fade(life * 1.6f).MoveTo(c + d * dist);
+        }
+    }
+
+    /// <summary>
+    /// 도끼 풍절음 자국 (桜井 #177): 어깨를 축으로 공격 방향 앞을 감싸는 초승달. 가운데가 두껍고 끝이 가늘다.
+    /// 어두운 바깥선을 깔아 밝은 배경에서도 보이게 하고, 히트스톱 중에도 눈에 남도록 실제 시간으로 사라진다.
+    /// </summary>
+    public static void Slash(Vector2 pivot, Vector2 dir, float radius, float arcDeg, float thickness, Color color, float life = 0.12f)
+    {
+        const int Segments = 9;
+        float mid = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        float step = arcDeg / (Segments - 1);
+        float segLen = 2f * Mathf.PI * radius * (step / 360f) * 1.25f;
+        Color edge = new(color.r * 0.3f, color.g * 0.25f, color.b * 0.2f, Mathf.Min(1f, color.a + 0.2f));
+        for (int i = 0; i < Segments; i++)
+        {
+            float t = i / (Segments - 1f);
+            float a = mid + arcDeg * 0.5f - step * i; // 위에서 아래로
+            float w = thickness * Mathf.Sin(Mathf.PI * Mathf.Lerp(0.1f, 0.9f, t));
+            float rad = a * Mathf.Deg2Rad;
+            Vector2 n = new(Mathf.Cos(rad), Mathf.Sin(rad));
+            Vector2 p = pivot + n * radius;
+            FxPiece.Spawn(p + n * (w * 0.35f), new Vector2(segLen, w * 0.5f), edge, 11, a + 90f).Unscaled().Fade(life * 0.8f);
+            FxPiece.Spawn(p, new Vector2(segLen, w), color, 12, a + 90f).Unscaled().Fade(life, new Vector3(segLen, w * 0.3f, 1f));
+        }
+    }
+
+    /// <summary>검은 연기: 폭발의 마지막 단계 (桜井 #056 섬광 → 폭염 → 흑연 → 수렴). 천천히 떠오르며 커지다 옅어진다.</summary>
+    public static void Smoke(Vector2 center, float size, int count = 4)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Vector2 p = center + Random.insideUnitCircle * size * 0.4f;
+            float s = size * Random.Range(0.35f, 0.6f);
+            float g = Random.Range(0.12f, 0.2f);
+            FxPiece.Spawn(p, new Vector2(s, s), new Color(g, g, g * 1.05f, 0.75f), 7, Random.Range(0f, 90f))
+                .Fade(Random.Range(0.45f, 0.65f), new Vector3(s * 1.8f, s * 1.8f, 1f))
+                .MoveTo(p + new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(0.6f, 1.2f)));
+        }
+    }
+
+    /// <summary>무거운 착지의 흙먼지: 발밑에서 양옆으로 낮게 깔리며 퍼진다. strength 0~1.</summary>
+    public static void Dust(Vector2 feet, float strength, Color color)
+    {
+        int n = 2 + Mathf.RoundToInt(4f * strength);
+        for (int i = 0; i < n; i++)
+        {
+            float side = i % 2 == 0 ? 1f : -1f;
+            float s = Random.Range(0.18f, 0.32f) * (0.7f + 0.6f * strength);
+            Vector2 p = feet + new Vector2(side * Random.Range(0.1f, 0.4f), 0.08f);
+            FxPiece.Spawn(p, new Vector2(s, s * 0.7f), color, 9, Random.Range(0f, 90f))
+                .Fade(Random.Range(0.25f, 0.4f), new Vector3(s * 1.6f, s, 1f))
+                .MoveTo(p + new Vector2(side * Random.Range(0.6f, 1.4f) * (0.6f + strength), Random.Range(0.05f, 0.3f)));
         }
     }
 }
@@ -81,7 +173,7 @@ public class FxPiece : MonoBehaviour
     float life, t;
     Color startColor;
     Vector3 startScale, endScale;
-    bool scaling, moving;
+    bool scaling, moving, unscaled;
     Vector2 from, to;
 
     public static FxPiece Spawn(Vector2 pos, Vector2 size, Color color, int order, float angle = 0f)
@@ -104,7 +196,7 @@ public class FxPiece : MonoBehaviour
         p.startScale = tr.localScale;
         p.life = 0.2f;
         p.t = 0f;
-        p.scaling = p.moving = false;
+        p.scaling = p.moving = p.unscaled = false;
         if (p.rb) p.rb.simulated = false;
         p.gameObject.SetActive(true);
         return p;
@@ -115,6 +207,13 @@ public class FxPiece : MonoBehaviour
         life = Mathf.Max(0.01f, lifeTime);
         scaling = targetScale.HasValue;
         if (scaling) endScale = targetScale.Value;
+        return this;
+    }
+
+    /// <summary>히트스톱(timeScale 0) 중에도 움직인다. 히트 마크처럼 멈춘 순간에 보여야 하는 것에 쓴다.</summary>
+    public FxPiece Unscaled()
+    {
+        unscaled = true;
         return this;
     }
 
@@ -141,7 +240,7 @@ public class FxPiece : MonoBehaviour
 
     void Update()
     {
-        t += Time.deltaTime;
+        t += unscaled ? Time.unscaledDeltaTime : Time.deltaTime;
         float k = Mathf.Clamp01(t / life);
         sr.color = new Color(startColor.r, startColor.g, startColor.b, startColor.a * (1f - k));
         if (scaling) transform.localScale = Vector3.Lerp(startScale, endScale, Mathf.Sqrt(k));

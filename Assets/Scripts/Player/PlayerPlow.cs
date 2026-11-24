@@ -45,6 +45,16 @@ public class PlayerPlow : PlayerAbility
 
     /// <summary>이번 스텝에 더미 너머 벽을 부쉈다 (관성 돌진 감속용). Step 전에 지운다.</summary>
     public bool BrokeWallThisStep { get; private set; }
+    /// <summary>
+    /// 지금 몸 앞에서 밀고 있는, 관성 돌진에 버티는 적 (ChargeBlocker, 방패병 등). 있으면 PlayerCharge가 돌진 속도를 점점 줄인다.
+    /// 이 적은 휘말린 적(carried)이 아니라서 데미지를 받지 않고, 돌진이 끝나도 날아가지 않고, 압사하지 않는다.
+    /// </summary>
+    public ChargeBlocker Resisting { get; private set; }
+    readonly HashSet<Enemy> resisting = new(); // 이번 돌진에 부딪혀 버티고 있는 적 (부딪힘 충격파는 한 번만)
+    readonly Dictionary<Enemy, float> knockedUntil = new(); // 버티는 적의 충격파에 밀려난 잡몹: 잠깐 다시 휘말리지 않는다
+    const float KnockedTime = 0.5f;
+
+    bool IsKnocked(Enemy e) => knockedUntil.TryGetValue(e, out float t) && Time.time < t;
 
     static bool IsPlowState(PlayerState s) => s == PlayerState.Charge || s == PlayerState.Pull || s == PlayerState.AxeDash;
 
@@ -54,6 +64,9 @@ public class PlayerPlow : PlayerAbility
         carried.Clear();
         ClearCompress();
         BrokenWalls.Clear();
+        resisting.Clear();
+        knockedUntil.Clear();
+        Resisting = null;
         dirX = dir;
         canBreak = canBreakWalls;
         speed = 0f;
@@ -73,6 +86,8 @@ public class PlayerPlow : PlayerAbility
     {
         wasPlowing = false;
         carried.Clear();
+        resisting.Clear();
+        Resisting = null;
         ClearCompress();
     }
 
@@ -90,6 +105,7 @@ public class PlayerPlow : PlayerAbility
     public int Step(Vector2 dir, float stepSpeed)
     {
         BrokeWallThisStep = false;
+        Resisting = null;
         dirX = dir.x >= 0f ? 1 : -1;
         speed = stepSpeed;
         if (Mathf.Abs(dir.x) > 0.5f) DropEnemiesBehind(); // 거의 수직으로 날 때는 좌우 앞뒤를 가리지 않는다
@@ -100,6 +116,19 @@ public class PlayerPlow : PlayerAbility
         Vector2 boxSize = new(b.extents.x + contactMargin, b.size.y);
         // 위로 튀지 않도록 수평 속도로만 민다
         Vector2 carryVel = new(dirX * Mathf.Max(stepSpeed * Mathf.Abs(dir.x), Motor.walkSpeed) * 1.05f, 0f);
+
+        // 이미 부딪혀 버티고 있는 적은 몸 앞에 붙여 함께 밀고 간다 (조금 떨어졌다고 놓치면 돌진이 다시 가속한다)
+        foreach (var e in resisting)
+        {
+            if (!e || !e.Alive || !e.TryGetComponent(out ChargeBlocker rb2) || !rb2.Resists(dirX)) continue;
+            float back = e.transform.position.x - dirX * e.HalfWidth;
+            if ((back - frontX) * dirX > 0.6f) continue; // 멀리 떨어졌다 (돌진 방향을 틀었거나 밀려났다)
+            Resisting = rb2;
+            carryVel = new Vector2(dirX * stepSpeed * Mathf.Abs(dir.x), 0f);
+            float free = e.Motor.WallDistance(dirX, P.groundMask, carryRange);
+            float want = (frontX + dirX * e.HalfWidth - e.transform.position.x) * dirX;
+            e.Motor.PushAhead(e.transform.position.x + dirX * Mathf.Min(want, free), carryVel);
+        }
 
         var list = EnemiesInBox(boxCenter, boxSize);
         if (list.Count == 0)
@@ -115,6 +144,8 @@ public class PlayerPlow : PlayerAbility
         // 몸 앞에서부터 맞닿은 적들의 줄
         var chain = BuildChain(list[0]);
         foreach (var e in chain) if (e.Alive) caughtNew |= Catch(e);
+        // 버티는 적을 밀고 있으면 돌진 속도 그대로만 민다 (걷기 속도보다 느려져도 몸 앞에 붙어 함께 멈춘다)
+        if (Resisting) carryVel = new Vector2(dirX * stepSpeed * Mathf.Abs(dir.x), 0f);
 
         // 벽에 닿은 적은 다른 적과의 충돌이 사라지며 벽 앞에 쌓인다
         PinCarriedAtWall();
@@ -122,6 +153,7 @@ public class PlayerPlow : PlayerAbility
         int pushing = chain.Count;
         foreach (var e in list)
         {
+            if (IsKnocked(e)) continue; // 충격파에 밀려나는 중
             if (!chain.Contains(e)) pushing++;
             if (compressing.Contains(e)) continue;
             if (!PullInFront(e, frontX, carryVel)) e.Motor.Carry(carryVel);
@@ -131,7 +163,7 @@ public class PlayerPlow : PlayerAbility
         Enemy prev = null;
         foreach (var e in chain)
         {
-            if (!e.Alive) continue;
+            if (!e.Alive || IsKnocked(e)) continue;
             if (compressing.Contains(e)) { prev = null; continue; }
             if (prev != null)
             {
@@ -206,12 +238,40 @@ public class PlayerPlow : PlayerAbility
         return true;
     }
 
-    /// <summary>처음 휘말린 적: 한 번만 데미지 (죽이지 않는다).</summary>
+    /// <summary>
+    /// 처음 휘말린 적: 한 번만 데미지 (죽이지 않는다).
+    /// 관성 돌진에 버티는 적(ChargeBlocker)은 휘말리지 않고 Resisting으로 알린다 (PlayerCharge가 속도를 줄인다).
+    /// 도끼 돌진(Q)·발판 오르기(E)로 들이받으면 방패병의 방패가 갈라진다.
+    /// </summary>
     bool Catch(Enemy e)
     {
-        if (!carried.Add(e)) return false;
+        if (carried.Contains(e) || IsKnocked(e)) return false;
+        bool inertial = State == PlayerState.Charge;
+        if (inertial && e.TryGetComponent(out ChargeBlocker blocker) && (resisting.Contains(e) || blocker.Resists(dirX)))
+        {
+            // 관성 돌진에 버티는 적: 휘말리지 않고(데미지 없음) 몸 앞에 붙어 밀려간다. 처음 부딪힐 때 충격파로 잡몹을 밀어낸다
+            Resisting = blocker;
+            if (resisting.Add(e))
+            {
+                Bounds eb = e.Col.bounds;
+                Vector2 contact = new(eb.center.x - dirX * eb.extents.x, eb.center.y);
+                blocker.Impact(contact, KnockedAway);
+                CameraRig.HitStop(0.06f);
+            }
+            return false;
+        }
+        if (!inertial && e.Shield) e.Shield.SplitBy(dirX);
+        carried.Add(e);
         e.Damage(plowDamage, true);
         return true;
+    }
+
+    /// <summary>버티는 적의 충격파에 밀려난 잡몹: 더 이상 휘말린 적이 아니다 (돌진이 끝나도 날리지 않는다).</summary>
+    void KnockedAway(Enemy e)
+    {
+        knockedUntil[e] = Time.time + KnockedTime;
+        carried.Remove(e);
+        if (compressing.Remove(e) && e.Alive) e.Motor.SetEnemyCollision(true);
     }
 
     /// <summary>몸보다 뒤로 빠진 적은 더 이상 휘말린 적이 아니다 (돌진이 끝날 때 날리지 않는다).</summary>
@@ -314,6 +374,7 @@ public class PlayerPlow : PlayerAbility
         if (count == 0) return;
         CameraRig.HitStop(0.12f + 0.02f * Mathf.Min(count, 4));
         CameraRig.Shake(0.5f + 0.05f * Mathf.Min(count, 4), 0.35f);
+        CameraRig.ScreenFlash(0.7f + 0.075f * Mathf.Min(count, 4)); // 압사: 가장 큰 쾌감이므로 화면도 번쩍인다
     }
 
     // ── 벽에 부딪힌 순간 (관성 돌진 / 도끼 돌진) ──
@@ -324,7 +385,7 @@ public class PlayerPlow : PlayerAbility
         Bounds b = col.bounds;
         int n = Phys.OverlapBox((Vector2)b.center + new Vector2(dir * b.extents.x * 0.5f, 0f), new Vector2(b.size.x + 1.2f, b.size.y), 0f, P.EnemyMask);
         for (int i = 0; i < n; i++)
-            if (Phys.Overlaps[i].TryGetComponent(out Enemy e) && e.Alive) carried.Add(e);
+            if (Phys.Overlaps[i].TryGetComponent(out Enemy e) && e.Alive && !resisting.Contains(e)) carried.Add(e); // 버티는 적은 압사하지 않는다
         foreach (var e in compressing) if (e && e.Alive) carried.Add(e);
     }
 
@@ -360,6 +421,8 @@ public class PlayerPlow : PlayerAbility
                 ClearCompress();
         }
         Launch(dirX, speed);
+        resisting.Clear(); // 버티던 적은 날리지 않는다 (그 자리에 남는다)
+        Resisting = null;
     }
 
     /// <summary>휘말린 적을 돌진 방향에서 launchAngle도 위로 날린다. 함께 날려진 적들은 날아가는 동안 서로 부딪히지 않는다.</summary>

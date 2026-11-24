@@ -38,7 +38,7 @@ public class EnemyMotor : MonoBehaviour
         staggerTimer -= dt;
         if (walking)
         {
-            // 스스로 걷는 중 (EnemyChaser, EnemyThief): 맞거나 밀리는 중이 아닐 때만
+            // 스스로 걷는 중 (EnemyBrain, EnemyThief): 맞거나 밀리는 중이 아닐 때만
             walking = false;
             if (staggerTimer <= 0f && !flying)
             {
@@ -140,7 +140,7 @@ public class EnemyMotor : MonoBehaviour
     /// <summary>다른 적과의 충돌을 켜고 끈다 (벽 앞에 겹겹이 쌓일 때 끈다).</summary>
     public void SetEnemyCollision(bool on)
     {
-        rb.excludeLayers = on ? 0 : 1 << gameObject.layer;
+        rb.excludeLayers = on ? 0 : Layers.EnemyMask; // 베테랑 이상, 잡몹 모두
     }
 
     /// <summary>주인공이 몸으로 밀고 가는 중: 날아가지 않고 같은 속도로 떠밀린다.</summary>

@@ -177,6 +177,9 @@ public class DebuffManager : PlayerAbility
         P.View.SetBehindWall(false);
         rb.linearVelocity = Vector2.zero;
         P.SetState(PlayerState.Sealed);
+        // 자기 미스에도 멈춤 + 번쩍임 (桜井 #003): 봉인되는 순간을 또렷하게
+        CameraRig.HitStop(0.25f, true);
+        CameraRig.ScreenFlash(1f);
         CameraRig.Shake(0.4f, 0.5f);
         seal.PlaySeal();
         WorldText.Say(SealReason, (Vector2)transform.position + new Vector2(0f, 2.8f), new Color(0.85f, 0.75f, 1f), sealRestartDelay, 0.6f);

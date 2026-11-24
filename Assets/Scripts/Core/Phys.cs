@@ -49,8 +49,22 @@ public static class Phys
 /// <summary>프로젝트 레이어 (PrototypeSceneBuilder와 같은 번호).</summary>
 public static class Layers
 {
-    public const int Ground = 6, Player = 7, Enemy = 8;
+    /// <summary>Enemy: 베테랑 이상 (서로 부딪힌다). Grunt: 잡몹 (잡몹끼리는 부딪히지 않는다).</summary>
+    public const int Ground = 6, Player = 7, Enemy = 8, Grunt = 9;
     public static readonly LayerMask GroundMask = 1 << Ground;
     public static readonly LayerMask PlayerMask = 1 << Player;
-    public static readonly LayerMask EnemyMask = 1 << Enemy;
+    /// <summary>모든 적의 몸 (베테랑 이상 + 잡몹).</summary>
+    public static readonly LayerMask EnemyMask = (1 << Enemy) | (1 << Grunt);
+
+    /// <summary>
+    /// 적끼리의 충돌 규칙: 베테랑 이상끼리, 잡몹과 베테랑 이상은 부딪히고, 잡몹끼리는 부딪히지 않는다.
+    /// 프로젝트 설정(충돌 행렬)에 기대지 않도록 게임이 시작할 때마다 다시 건다.
+    /// </summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ApplyCollisionRules()
+    {
+        Physics2D.IgnoreLayerCollision(Enemy, Enemy, false);
+        Physics2D.IgnoreLayerCollision(Grunt, Enemy, false);
+        Physics2D.IgnoreLayerCollision(Grunt, Grunt, true);
+    }
 }

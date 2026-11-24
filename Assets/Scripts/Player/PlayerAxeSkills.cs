@@ -309,6 +309,7 @@ public class PlayerAxeSkills : PlayerAbility
         Effects.Flash(point, new Vector2(0.35f, 3f), new Color(1f, 0.95f, 0.8f, 0.8f), 0.12f);
         CameraRig.HitStop(0.1f);
         CameraRig.Shake(0.45f, 0.3f);
+        CameraRig.ScreenFlash(0.5f);
 
         axe.Catch();
         Motor.ResetAirTracking();

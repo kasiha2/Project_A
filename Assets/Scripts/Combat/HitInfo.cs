@@ -14,6 +14,8 @@ public struct HitInfo
     public Vector2 point;
     /// <summary>타격 세기. 내려찍기는 낙하 높이(칸)를 넣는다.</summary>
     public float power;
+    /// <summary>방패병의 방패를 반으로 가른다 (차지 공격, Q 도끼 돌진).</summary>
+    public bool splitsShield;
 }
 
 public interface IHittable

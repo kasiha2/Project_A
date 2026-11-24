@@ -28,6 +28,13 @@ public class EnemyHealth : MonoBehaviour
     void Awake()
     {
         self = GetComponent<Enemy>();
+        var d = self.data;
+        if (d)
+        {
+            maxHp = d.maxHp;
+            respawns = d.respawns;
+            respawnDelay = d.respawnDelay;
+        }
         spawnPos = transform.position;
         hp = maxHp;
     }
@@ -63,6 +70,7 @@ public class EnemyHealth : MonoBehaviour
             {
                 CameraRig.HitStop(0.14f);
                 CameraRig.Shake(0.5f, 0.3f);
+                CameraRig.ScreenFlash(0.7f);
             }
         }
         else

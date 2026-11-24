@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [System.Flags]
@@ -13,6 +14,8 @@ public enum BreakFlags
 
 /// <summary>
 /// 무게로 부술 수 있는 지형. 바리케이드(돌진), 약한 바닥(높은 곳에서 내려찍기) 등.
+/// 桜井 #030 판정이 있는 것을 강조: 부서지는 지형에는 불규칙한 금(#222)을 그려 부서지지 않는 벽과 한눈에 구별되게 한다.
+/// 높이가 모자란 내려찍기는 금만 하나 더 가고 버틴다.
 /// </summary>
 public class Breakable : MonoBehaviour, IHittable
 {
@@ -21,6 +24,10 @@ public class Breakable : MonoBehaviour, IHittable
     public float minSlamHeight = 0f;
     public Color debrisColor = new(0.55f, 0.4f, 0.25f);
     public int debrisCount = 10;
+    [Tooltip("표면에 그리는 금 수 (크기 1칸당). 0이면 그리지 않는다")]
+    public float cracksPerUnit = 0.6f;
+
+    readonly List<GameObject> cracks = new();
 
     public bool Accepts(HitType type) => type switch
     {
@@ -32,18 +39,71 @@ public class Breakable : MonoBehaviour, IHittable
         _ => false,
     };
 
+    void Start()
+    {
+        var col = GetComponent<Collider2D>();
+        if (!col || cracksPerUnit <= 0f) return;
+        Bounds b = col.bounds;
+        int n = Mathf.Max(1, Mathf.RoundToInt(Mathf.Max(b.size.x, b.size.y) * cracksPerUnit));
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 p = new(Random.Range(b.min.x + 0.1f, b.max.x - 0.1f), Random.Range(b.min.y + 0.1f, b.max.y - 0.1f));
+            AddCrack(p, b);
+        }
+    }
+
+    /// <summary>지그재그 금 하나 (꺾인 선분 3~4개). 지형의 자식으로 두지 않는다 (지형은 크기 배율로 늘린 것이라 회전한 자식이 찌그러진다).</summary>
+    void AddCrack(Vector2 start, Bounds b)
+    {
+        var sr = GetComponent<SpriteRenderer>();
+        int order = sr ? sr.sortingOrder + 1 : 1;
+        Color c = new(debrisColor.r * 0.35f, debrisColor.g * 0.3f, debrisColor.b * 0.28f, 0.9f);
+        bool tall = b.size.y > b.size.x; // 세운 벽은 세로로, 바닥은 가로로 갈라진다
+        float baseAngle = (tall ? 90f : 0f) + Random.Range(-35f, 35f);
+        Vector2 p = start;
+        int segs = Random.Range(3, 5);
+        for (int i = 0; i < segs; i++)
+        {
+            float a = baseAngle + Random.Range(-40f, 40f);
+            float len = Random.Range(0.18f, 0.42f);
+            Vector2 d = new(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad));
+            Vector2 q = p + d * len;
+            q = new Vector2(Mathf.Clamp(q.x, b.min.x + 0.05f, b.max.x - 0.05f), Mathf.Clamp(q.y, b.min.y + 0.05f, b.max.y - 0.05f));
+            float w = Mathf.Lerp(0.07f, 0.03f, i / (float)segs); // 끝으로 갈수록 가늘게
+            var piece = Effects.Quad((p + q) * 0.5f, new Vector2((q - p).magnitude + 0.02f, w), c, order);
+            piece.name = "Crack";
+            piece.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(q.y - p.y, q.x - p.x) * Mathf.Rad2Deg);
+            cracks.Add(piece.gameObject);
+            p = q;
+        }
+    }
+
+    void OnDisable()
+    {
+        foreach (var c in cracks) if (c) c.SetActive(false);
+    }
+
+    void OnDestroy()
+    {
+        foreach (var c in cracks) if (c) Destroy(c);
+    }
+
     public void TakeHit(HitInfo hit)
     {
         if (!Accepts(hit.type)) return;
+        var col = GetComponent<Collider2D>();
+        Bounds b = col ? col.bounds : new Bounds(transform.position, Vector3.one);
         if (hit.type == HitType.Slam && hit.power < minSlamHeight)
         {
             CameraRig.Shake(0.1f, 0.1f); // 금만 가고 버틴다
+            if (cracks.Count < 40) AddCrack(new Vector2(Mathf.Clamp(hit.point.x, b.min.x + 0.1f, b.max.x - 0.1f), b.max.y - 0.1f), b);
             return;
         }
-        var col = GetComponent<Collider2D>();
-        Effects.Debris(col ? col.bounds : new Bounds(transform.position, Vector3.one), debrisColor, debrisCount);
+        Effects.Debris(b, debrisColor, debrisCount);
+        Effects.Smoke(b.center, Mathf.Min(2f, Mathf.Max(b.size.x, b.size.y) * 0.6f), 3);
         CameraRig.Shake(0.35f, 0.25f);
         CameraRig.HitStop(0.06f);
+        if (hit.type == HitType.Charge) CameraRig.ScreenFlash(0.4f);
         gameObject.SetActive(false);
     }
 }

@@ -9,8 +9,20 @@ using UnityEngine;
 [RequireComponent(typeof(EnemyMotor), typeof(EnemyHealth), typeof(EnemyView))]
 public class Enemy : MonoBehaviour, IHittable
 {
+    [Tooltip("이 적의 수치 (등급, 체력, 감지, 이동, 공격). 비우면 각 컴포넌트의 값을 그대로 쓴다")]
+    public EnemyData data;
     [Tooltip("맞았을 때 휘청이는 시간 (그동안 행동하지 않고 마찰로 멈추지 않는다)")]
     public float hitStunTime = 0.35f;
+
+    public EnemyGrade Grade => data ? data.grade : EnemyGrade.Veteran;
+
+    /// <summary>바라보는 쪽 (1 오른쪽, -1 왼쪽). EnemyBrain이 정한다. 방패(EnemyShield)와 돌진 막기(ChargeBlocker)가 앞뒤를 가린다.</summary>
+    [System.NonSerialized] public int FacingX = -1;
+    /// <summary>방패병의 방패 (없으면 null).</summary>
+    public EnemyShield Shield { get; private set; }
+
+    /// <summary>제자리에서 다시 나타났다 (방패를 되살리는 등).</summary>
+    public event System.Action Respawned;
 
     public EnemyMotor Motor { get; private set; }
     public EnemyHealth Health { get; private set; }
@@ -35,6 +47,12 @@ public class Enemy : MonoBehaviour, IHittable
         Health = GetComponent<EnemyHealth>();
         View = GetComponent<EnemyView>();
         Col = GetComponent<Collider2D>();
+        Shield = GetComponent<EnemyShield>();
+        if (data)
+        {
+            hitStunTime = data.hitStunTime;
+            gameObject.layer = data.Layer; // 잡몹은 Grunt 레이어: 잡몹끼리 부딪히지 않는다
+        }
     }
 
     void Update()
@@ -57,10 +75,14 @@ public class Enemy : MonoBehaviour, IHittable
     public void TakeHit(HitInfo hit)
     {
         if (!Health.IsLiving) return;
+        if (TryGetComponent(out EnemyBrain brain)) brain.Alert(); // 순찰 중에 맞으면 바로 교전
+        if (Shield && Shield.Blocks(hit)) return; // 정면 방패에 막혔다 (차지 공격, 도끼 돌진은 방패를 가르고 들어간다)
         Hit?.Invoke(hit);
         Health.ApplyDamage(hit.damage);
         Motor.Knock(hit.knockback, hitStunTime);
-        View.Flash();
+        View.Flash(hit.knockback);
+        // 히트 마크: 공격과 몸이 겹친 자리에서 (桜井 #130)
+        if (hit.damage > 0) Effects.HitMark(Col.ClosestPoint(hit.point), hit.knockback, hit.damage);
         if (Health.Hp <= 0) Health.Kill(false, 0);
     }
 
@@ -70,6 +92,7 @@ public class Enemy : MonoBehaviour, IHittable
         if (!Alive) return;
         Health.ApplyDamage(amount, nonLethal);
         View.Flash();
+        Effects.HitMark(Col.bounds.center, Vector2.zero, amount);
         if (Health.Hp <= 0) Health.Kill(false, 0);
     }
 
@@ -85,5 +108,6 @@ public class Enemy : MonoBehaviour, IHittable
     {
         stunTimer = 0f;
         telegraph = 0f;
+        Respawned?.Invoke();
     }
 }

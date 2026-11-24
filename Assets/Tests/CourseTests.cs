@@ -65,4 +65,32 @@ public class CourseTests : GameplayTestBase
         yield return SuperJumpOver(1, 2.5f);
         Assert.Greater(player.transform.position.x, 881f, "슈퍼 점프로 넘어가야 한다");
     }
+
+    [UnityTest]
+    public IEnumerator ResponseField_FlatAndOneEnemyAtATime()
+    {
+        // 8번 대응 연습장: 시작부터 끝 벽(x 1185)까지 막는 것이 없는 평지, 적은 앞 적의 사거리보다 넓은 간격으로 한 마리씩
+        yield return TeleportAndSettle(new Vector2(1004f, 0f), 0.3f);
+        int ground = LayerMask.GetMask("Ground");
+        var hit = Physics2D.Raycast(new Vector2(1001f, 0.4f), Vector2.right, 200f, ground);
+        Assert.IsTrue(hit.collider, "오른쪽 끝 벽이 있어야 한다");
+        Assert.AreEqual(1185f, hit.point.x, 0.1f, "끝 벽 전까지 턱이나 벽이 없어야 한다");
+        for (float x = 1000.5f; x < 1185f; x += 1f)
+        {
+            var down = Physics2D.Raycast(new Vector2(x, 1f), Vector2.down, 3f, ground);
+            Assert.IsTrue(down.collider, $"x {x}: 바닥이 끊기면 안 된다 (구덩이 없음)");
+            Assert.AreEqual(0f, down.point.y, 0.05f, $"x {x}: 바닥 높이가 0이어야 한다 (턱 없음)");
+        }
+
+        var xs = new System.Collections.Generic.List<float>();
+        foreach (var a in Object.FindObjectsByType<EnemyAttacker>())
+        {
+            float x = a.transform.position.x;
+            if (x > 1000f && x < 1185f) xs.Add(x);
+        }
+        xs.Sort();
+        Assert.AreEqual(7, xs.Count, "원거리 1 + 디버프 엘리트 5 + 도둑 1");
+        for (int i = 1; i < xs.Count; i++)
+            Assert.GreaterOrEqual(xs[i] - xs[i - 1], 20f, "적 사이 간격은 원거리 사거리(14)보다 넉넉해야 한다");
+    }
 }

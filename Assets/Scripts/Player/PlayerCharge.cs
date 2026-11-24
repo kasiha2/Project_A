@@ -27,6 +27,16 @@ public class PlayerCharge : PlayerAbility
 
     int dir;
     int pushingCount;
+    bool spent; // 버티는 적을 밀다 힘이 다해 멈췄다: 돌진 키를 한 번 떼야 다시 돌진한다
+
+    /// <summary>돌진을 시작할 수 있는가 (힘이 다해 멈춘 뒤에는 돌진 키를 한 번 떼야 한다).</summary>
+    public bool CanBegin => !spent;
+
+    /// <summary>매 물리 스텝 (PlayerController): 돌진 키를 떼면 다시 돌진할 수 있다.</summary>
+    public void TrackRelease()
+    {
+        if (!In.ChargeHeld) spent = false;
+    }
 
     /// <summary>지금 속도가 걷기 속도에서 최대 돌진 속도 사이 어디쯤인지 (0~1).</summary>
     public float ChargeLevel => Mathf.Clamp01((Mathf.Abs(rb.linearVelocity.x) - Motor.walkSpeed) / (chargeMaxSpeed - Motor.walkSpeed));
@@ -64,6 +74,9 @@ public class PlayerCharge : PlayerAbility
         float prevSpeed = Mathf.Abs(rb.linearVelocity.x);
         float speed = Mathf.MoveTowards(Mathf.Max(prevSpeed, Motor.walkSpeed * 0.5f), chargeMaxSpeed,
             chargeAccel * AccelMultiplier(pushingCount) * dt);
+        // 관성 돌진에 버티는 적(방패병 등)을 밀고 있으면 가속하지 못하고 점점 느려진다
+        var resist = plow.Resisting;
+        if (resist) speed = Mathf.MoveTowards(prevSpeed, 0f, resist.resistDecel * dt);
         float level = Mathf.Clamp01((speed - Motor.walkSpeed) / (chargeMaxSpeed - Motor.walkSpeed));
 
         Bounds b = col.bounds;
@@ -96,6 +109,14 @@ public class PlayerCharge : PlayerAbility
 
         // 적: 휘말리게 해서 몸 앞에서 밀고 간다. 적 더미째 부서지는 벽을 부수면 몸으로 부술 때와 같이 감속
         pushingCount = plow.Step(new Vector2(dir, 0f), speed);
+        if (plow.Resisting && speed <= plow.Resisting.stopSpeed)
+        {
+            // 힘이 다해 멈춘다: 튕겨 나거나 휘청이지 않는다 (밀던 적은 그 자리에 남는다)
+            rb.linearVelocity = new Vector2(dir * speed, rb.linearVelocity.y);
+            P.SetState(PlayerState.Move);
+            spent = true;
+            return;
+        }
         if (plow.BrokeWallThisStep && !broke) speed = BreakSlowdown(prevSpeed, speed);
 
         rb.linearVelocity = new Vector2(dir * speed, rb.linearVelocity.y);

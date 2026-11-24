@@ -181,6 +181,7 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
         P.Debuffs.NotifyParryShockwave(); // 현상금 표식을 날려 버린다
         CameraRig.HitStop(0.1f);
         CameraRig.Shake(0.3f, 0.2f);
+        CameraRig.ScreenFlash(0.6f);
     }
 
     /// <summary>패링 베기가 준비되어 있으면 써 버린다 (PlayerMelee가 다음 공격을 패링 베기로 바꾼다).</summary>

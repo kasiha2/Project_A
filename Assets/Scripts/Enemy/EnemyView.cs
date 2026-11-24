@@ -1,6 +1,10 @@
 using UnityEngine;
 
-/// <summary>적의 외형: 체력에 따라 어두워지는 색, 피격 섬광, 공격 예고(노랑), 스턴(잿빛), 죽을 때 파편.</summary>
+/// <summary>
+/// 적의 외형: 체력에 따라 어두워지는 색, 피격 섬광, 공격 예고(노랑), 스턴(잿빛), 죽을 때 파편.
+/// 맞은 순간 (桜井 #140, #047): 첫 프레임부터 평소와 전혀 다른 극단적인 아픈 자세(맞은 반대쪽으로 꺾이고 찌그러짐),
+/// 히트스톱 동안은 크게 떨리고(외형만, 판정은 그대로), 끝나면 짧게 평소 자세로 돌아온다.
+/// </summary>
 public class EnemyView : MonoBehaviour
 {
     public SpriteRenderer body;
@@ -10,7 +14,17 @@ public class EnemyView : MonoBehaviour
     Enemy self;
     Color baseColor;
     float flashTimer;
-    Vector3 bodyBase;
+    Vector3 bodyBase, bodyScale;
+    Quaternion bodyRot;
+    [Tooltip("맞은 순간 몸이 꺾이는 각도")]
+    public float painTilt = 22f;
+    [Tooltip("아픈 자세에서 평소 자세로 돌아오는 시간 (히트스톱이 끝난 뒤)")]
+    public float painRecover = 0.18f;
+    [Tooltip("히트스톱 중 맞은 쪽이 떨리는 폭 (맞은 쪽은 크게)")]
+    public float stopJitter = 0.12f;
+    float painTimer;
+    int painDir = 1;
+    float lastHitRealtime = -10f;
     /// <summary>몸을 흔들거나 띄우는 오프셋 (도둑의 조롱, 떨림 등).</summary>
     [System.NonSerialized] public Vector2 bodyOffset;
 
@@ -20,16 +34,27 @@ public class EnemyView : MonoBehaviour
         if (!body) body = GetComponentInChildren<SpriteRenderer>();
         baseColor = body.color;
         bodyBase = body.transform.localPosition;
+        bodyScale = body.transform.localScale;
+        bodyRot = body.transform.localRotation;
     }
 
     public void Flash() => flashTimer = 0.08f;
+
+    /// <summary>맞았다: 섬광 + 아픈 자세. dir은 맞은 힘의 방향 (그쪽으로 꺾인다).</summary>
+    public void Flash(Vector2 dir)
+    {
+        Flash();
+        if (Mathf.Abs(dir.x) > 0.01f) painDir = dir.x > 0f ? 1 : -1;
+        painTimer = painRecover;
+        lastHitRealtime = Time.unscaledTime;
+    }
 
     public void SetVisible(bool on) => body.enabled = on;
 
     void Update()
     {
         flashTimer -= Time.deltaTime;
-        body.transform.localPosition = bodyBase + (Vector3)bodyOffset;
+        UpdatePose();
         if (flashTimer > 0f) { body.color = Color.white; return; }
         float hpRatio = Mathf.Clamp01((float)self.Hp / self.Health.maxHp);
         Color c = Color.Lerp(baseColor * 0.45f, baseColor, hpRatio);
@@ -38,13 +63,40 @@ public class EnemyView : MonoBehaviour
         body.color = c;
     }
 
+    void UpdatePose()
+    {
+        var tr = body.transform;
+        Vector3 offset = bodyOffset;
+        // 이번 히트스톱에 맞은 적만 떨린다. 날아가는 중이면 세로로도 떤다 (땅 위에서 세로로 떨면 발이 묻힌다)
+        if (CameraRig.Stopping && lastHitRealtime >= CameraRig.StopStart - 0.02f)
+        {
+            float j = CameraRig.StopJitter(stopJitter);
+            offset += new Vector3(j, self.Motor.Flying ? j * 0.6f : 0f, 0f);
+        }
+        else if (painTimer > 0f) painTimer -= Time.deltaTime; // 히트스톱 동안은 아픈 자세를 그대로 붙잡는다
+
+        float k = painRecover > 0f ? Mathf.Clamp01(painTimer / painRecover) : 0f;
+        k *= k;
+        // 맞은 쪽으로 몸이 꺾이고(윗몸이 밀려남), 맞은 방향으로 찌그러진다
+        tr.localRotation = bodyRot * Quaternion.Euler(0f, 0f, -painDir * painTilt * k);
+        tr.localScale = new Vector3(bodyScale.x * (1f - 0.18f * k), bodyScale.y * (1f + 0.1f * k), bodyScale.z);
+        tr.localPosition = bodyBase + offset + new Vector3(painDir * 0.1f * k, 0f, 0f);
+    }
+
     /// <summary>압사: 납작하게 눌린 섬광 + 벽 반대쪽으로 크게 튀는 파편.</summary>
     public void CrushBurst(Bounds b, int dirX)
     {
         Effects.Flash(new Vector2(b.center.x + dirX * b.extents.x * 0.6f, b.center.y), new Vector2(0.25f, b.size.y * 1.3f), Color.white, 0.12f);
         Effects.Debris(b, baseColor, 24, new Vector2(-dirX * 6f, 3f), 1.4f);
         Effects.Debris(b, baseColor * 0.5f, 10, new Vector2(-dirX * 3f, 6f), 1f);
+        Effects.Smoke(new Vector2(b.center.x + dirX * b.extents.x * 0.5f, b.center.y), b.size.y, 4);
     }
 
-    public void BreakBurst(Bounds b) => Effects.Debris(b, baseColor, 8);
+    /// <summary>쓰러질 때 (桜井 #056): 섬광 → 파편 → 검은 연기.</summary>
+    public void BreakBurst(Bounds b)
+    {
+        Effects.Flash(b.center, b.size * 1.25f, new Color(1f, 0.95f, 0.85f, 0.9f), 0.07f);
+        Effects.Debris(b, baseColor, 10);
+        Effects.Smoke(b.center, Mathf.Max(b.size.x, b.size.y), 3);
+    }
 }
