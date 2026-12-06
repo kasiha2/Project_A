@@ -83,11 +83,14 @@ public class ShieldTests : GameplayTestBase
         var melee = EnemiesBetween(510f, 514f);
         Assert.AreEqual(2, melee.Length);
 
-        // 근접 적의 예고가 끝나 갈 때 우클릭 탭
-        float t = 0f;
+        // 괄호가 노랗게 번쩍이는 것(패링 타이밍)을 보고 0.1초 뒤에 우클릭 (사람이 보고 누르는 시간). 실제 판정은 strikeDelay 뒤라 늦지 않다
+        float t = 0f, cueAt = -1f;
         while (t < 6f && !player.Shield.ParrySlashReady)
         {
-            player.Input.Scripted = new PlayerInput.ScriptedInput { aimPoint = Right, shieldHeld = melee.Any(e => e.telegraph > 0.8f) };
+            bool cue = melee.Any(e => e.GetComponent<EnemyAttacker>().Striking);
+            if (cue && cueAt < 0f) cueAt = t;
+            if (!cue) cueAt = -1f;
+            player.Input.Scripted = new PlayerInput.ScriptedInput { aimPoint = Right, shieldHeld = cueAt >= 0f && t - cueAt >= 0.1f };
             t += Time.deltaTime;
             yield return null;
         }
@@ -100,6 +103,32 @@ public class ShieldTests : GameplayTestBase
         yield return Tap(atk);
         yield return Hold(0.5f, Input(0f, Right), watch.Tick);
         Assert.AreEqual(2, watch.DeadCount, "패링 베기에 잡몹은 한 방에 죽어야 한다");
+    }
+
+    [UnityTest]
+    public IEnumerator MeleeParry_WorksWhenEnemyHugsAndAimPointsAway()
+    {
+        // 2026-12-01 피드백: 바로 앞에 붙은 적의 공격이 패링되지 않았다.
+        // 마우스를 반대쪽에 두어 몸이 적을 등지고 있고, 괄호가 번쩍이는 순간 바로 누른다 (가장 이르게 누르는 경우)
+        yield return Begin(new Vector2(510.3f, 0f));
+        yield return SwitchToHand(Left);
+        yield return Hold(0.08f, Input(-1f, Left)); // 왼쪽으로 반 발짝: 오른쪽에 붙은 적을 등진다
+        var melee = EnemiesBetween(510f, 514f);
+        Assert.AreEqual(-1, player.Facing, "왼쪽을 보고 있어 오른쪽 적을 등진다");
+
+        float t = 0f;
+        bool pressed = false;
+        while (t < 6f && !player.Shield.ParrySlashReady)
+        {
+            bool cue = melee.Any(e => e && e.GetComponent<EnemyAttacker>().Striking);
+            if (cue) pressed = true;
+            player.Input.Scripted = new PlayerInput.ScriptedInput { aimPoint = Left, shieldHeld = cue };
+            t += Time.deltaTime;
+            yield return null;
+        }
+        Assert.IsTrue(pressed, "근접 적이 공격해야 한다");
+        Assert.IsTrue(player.Shield.ParrySlashReady, "붙은 적의 공격을 번쩍임에 맞춰 누르면 패링되어야 한다");
+        Assert.AreEqual(0, hits, "패링했으면 맞지 않아야 한다");
     }
 
     [UnityTest]
@@ -122,5 +151,31 @@ public class ShieldTests : GameplayTestBase
         }
         Assert.Greater(parried, 0, "투사체를 패링해야 한다");
         Assert.IsTrue(!shooter.Alive || shooter.Hp < hp0, "되돌아간 투사체가 쏜 적을 맞혀야 한다");
+    }
+
+    [UnityTest]
+    public IEnumerator MeleeStrike_LandsStrikeDelayAfterTheCue()
+    {
+        // 괄호가 노랗게 번쩍인(패링 타이밍) 뒤 strikeDelay가 지나야 근접 공격이 들어온다
+        yield return Begin(new Vector2(509.6f, 0f));
+        var attackers = EnemiesBetween(510f, 514f).Select(e => e.GetComponent<EnemyAttacker>()).ToArray();
+        Assert.AreEqual(2, attackers.Length);
+        float cueAt = -1f, hitAt = -1f;
+        System.Action<EnemyAttack, DefenseResult> onDefended = (a, r) => { if (hitAt < 0f && !a.projectile) hitAt = Time.time; };
+        player.Shield.Defended += onDefended;
+        float t = 0f;
+        while (t < 6f && hitAt < 0f)
+        {
+            if (cueAt < 0f && attackers.Any(a => a.Striking)) cueAt = Time.time;
+            player.Input.Scripted = Input(0f, Right);
+            t += Time.deltaTime;
+            yield return null;
+        }
+        player.Shield.Defended -= onDefended;
+        player.Shield.Defended -= Count;
+        Assert.Greater(cueAt, 0f, "패링 타이밍이 와야 한다");
+        Assert.Greater(hitAt, 0f, "공격이 들어와야 한다");
+        Assert.GreaterOrEqual(hitAt - cueAt, attackers[0].strikeDelay - 0.03f, "판정은 번쩍인 뒤 strikeDelay만큼 늦게 들어간다");
+        Assert.IsTrue(attackers.All(a => a.GetComponent<AttackBrace>()), "근접 적에는 공격 예고 괄호가 붙는다");
     }
 }

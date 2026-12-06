@@ -75,7 +75,7 @@ public class EnemyThief : MonoBehaviour, ILootCarrier
         Current = Mode.Fleeing;
         if (!sack)
         {
-            sack = Effects.Quad(Vector2.zero, new Vector2(0.55f, 0.5f), new Color(0.6f, 0.45f, 0.25f), 6);
+            sack = PropArt.Spawn("bundle", Vector2.zero, new Vector2(0.55f, 0.5f), new Color(0.6f, 0.45f, 0.25f), 6); // 보따리 그림 (17)
             sack.name = "LootSack";
             sack.transform.SetParent(transform, false);
         }
@@ -110,7 +110,7 @@ public class EnemyThief : MonoBehaviour, ILootCarrier
                 // 마지막 발악: 연막 (방패로 막을 수 있다)
                 smokeUsed = true;
                 Vector2 me = self.Col.bounds.center;
-                Projectile.Fire(me, ((Vector2)p.Col.bounds.center - me).normalized * 10f, self, 0, smokeDef, new Color(0.2f, 0.2f, 0.22f));
+                Projectile.Fire(me, ((Vector2)p.Col.bounds.center - me).normalized * 10f, self, 0, smokeDef, new Color(0.2f, 0.2f, 0.22f), "smoke_bomb");
                 Say("오, 오지 마!");
             }
             return;

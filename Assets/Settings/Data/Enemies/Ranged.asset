@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Ranged
   m_EditorClassIdentifier: Anathema::EnemyData
   grade: 1
-  size: {x: 0.8, y: 1.6}
+  size: {x: 0.8, y: 1.45}
   color: {r: 0.75, g: 0.2, b: 0.18, a: 1}
   maxHp: 6
   respawns: 1
@@ -38,4 +38,5 @@ MonoBehaviour:
   projectileSpeed: 9
   reflectedDamage: 3
   projectileColor: {r: 0.95, g: 0.45, b: 0.95, a: 1}
+  projectileArt: arrow
   payload: {fileID: 0}

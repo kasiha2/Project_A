@@ -144,13 +144,16 @@ public class DebuffTests : GameplayTestBase
         var r = Input(); r.shieldSwitch = true;
         yield return Tap(r);
         yield return Hold(0.6f, Input());
-        float t = 0f;
+        // 괄호가 노랗게 번쩍이는 것(패링 타이밍)을 보고 0.1초 뒤에 우클릭 (사람이 보고 누르는 시간)
+        float t = 0f, cueAt = -1f;
         while (t < 10f && debuffs.Has<BountyDebuff>())
         {
             var grunts = Object.FindObjectsByType<EnemyBrain>();
-            var near = grunts.Select(g => g.GetComponent<Enemy>()).Where(e => e && e.Alive && e.telegraph > 0.75f).FirstOrDefault();
+            var near = grunts.Select(g => g.GetComponent<Enemy>()).Where(e => e && e.Alive && e.TryGetComponent(out EnemyAttacker at) && at.Striking).FirstOrDefault();
+            if (near && cueAt < 0f) cueAt = t;
+            if (!near) cueAt = -1f;
             Vector2 aim = near ? (Vector2)near.transform.position + Vector2.up : new Vector2(player.transform.position.x + player.Facing * 5f, 1f);
-            player.Input.Scripted = new PlayerInput.ScriptedInput { aimPoint = aim, shieldHeld = near };
+            player.Input.Scripted = new PlayerInput.ScriptedInput { aimPoint = aim, shieldHeld = near && t - cueAt >= 0.1f };
             t += Time.deltaTime;
             yield return null;
         }
@@ -209,14 +212,32 @@ public class DebuffTests : GameplayTestBase
     public IEnumerator Seal_ThreeMovementRestrictions()
     {
         yield return Begin(new Vector2(605f, 0f));
+        // 같은 종류는 두 번째부터 0.5개로 센다: 족쇄 3개 = 2. 중압(다른 종류)을 더하면 3이 되어 이동 봉인
         var shackle = Def<ShackleDef>();
         debuffs.Apply(shackle, From(1));
         debuffs.Apply(shackle, From(-1));
-        Assert.AreEqual(1, debuffs.StepsToSeal);
         debuffs.Apply(shackle, From(1));
         yield return null;
-        Assert.AreEqual(PlayerState.Sealed, player.State, "이동 제약 3개(족쇄 3)면 봉인");
+        Assert.AreNotEqual(PlayerState.Sealed, player.State, "족쇄 3개만으로는 봉인되지 않는다");
+        debuffs.Apply(Def<WeightDef>(), From(1));
+        yield return null;
+        Assert.AreEqual(PlayerState.Sealed, player.State, "족쇄 3 + 중압 = 이동 제약 3이면 봉인");
         Assert.AreEqual("이동 봉인", debuffs.SealReason);
+    }
+
+    [UnityTest]
+    public IEnumerator Seal_FiveShacklesAlone()
+    {
+        // 같은 종류만으로 봉인되려면 1.5배: 족쇄 4개는 버티고 5개에서 봉인 (서로 다른 5개와 같은 지점)
+        yield return Begin(new Vector2(605f, 0f));
+        var shackle = Def<ShackleDef>();
+        for (int i = 0; i < 4; i++) debuffs.Apply(shackle, From(i % 2 == 0 ? 1 : -1));
+        yield return null;
+        Assert.AreEqual(4, debuffs.Count, "족쇄는 5개까지 붙는다");
+        Assert.AreNotEqual(PlayerState.Sealed, player.State, "족쇄 4개로는 봉인되지 않는다");
+        debuffs.Apply(shackle, From(1));
+        yield return null;
+        Assert.AreEqual(PlayerState.Sealed, player.State, "족쇄 5개면 봉인");
     }
 
     [UnityTest]
@@ -303,5 +324,80 @@ public class DebuffTests : GameplayTestBase
         Assert.IsTrue(fled, "가까이 가면 도망쳐야 한다");
         Assert.AreEqual(EnemyThief.Mode.Cornered, thief.Current, "넘을 수 없는 벽 앞에서는 궁지에 몰려야 한다");
         Assert.Less(thiefEnemy.transform.position.x, 650f, "벽을 넘어가면 안 된다");
+    }
+
+    // ───────── 작살, 서리 (바이킹 디버프, 6번 필드 막다른 벽 너머) ─────────
+
+    [UnityTest]
+    public IEnumerator Harpoon_PullsTowardThrower_ChargeAwayTearsIt()
+    {
+        yield return Begin(new Vector2(653f, 0f));
+        var hunter = EnemiesBetween(657f, 659f).Single();
+        debuffs.Apply(Def<HarpoonDef>(), From(-1, hunter));
+        Assert.IsTrue(debuffs.Has<HarpoonDebuff>());
+        float x0 = player.transform.position.x;
+        yield return Hold(1.5f, Input());
+        Assert.Greater(player.transform.position.x, x0 + 1f, "던진 적 쪽으로 끌려간다");
+
+        // 걸어서 멀어지려 하면 버틸 뿐 벗어나지 못한다
+        float x1 = player.transform.position.x;
+        yield return Hold(1f, Input(-1f));
+        Assert.Greater(player.transform.position.x, x1 - 0.5f, "걸어서는 벗어나지 못한다");
+
+        // 반대쪽으로 관성 돌진하면 밧줄이 뜯어진다
+        var c = Input(-1f); c.charge = true;
+        bool torn = false;
+        float maxV = 0f; var st = PlayerState.Idle;
+        yield return Hold(1.5f, c, () => { torn |= !debuffs.Has<HarpoonDebuff>(); maxV = Mathf.Max(maxV, -player.Rb.linearVelocity.x); if (player.State == PlayerState.Charge) st = PlayerState.Charge; });
+        Assert.IsTrue(torn, $"반대쪽으로 관성 돌진하면 풀린다 (최고 속도 {maxV:0.0}, 상태 {st}, x {player.transform.position.x:0.0})");
+        yield return Hold(0.5f, Input());
+
+        // 던진 적을 처치해도 풀린다
+        debuffs.Apply(Def<HarpoonDef>(), From(-1, hunter));
+        hunter.Health.Kill(false, 1);
+        yield return null;
+        yield return null;
+        Assert.IsFalse(debuffs.Has<HarpoonDebuff>(), "던진 적을 처치하면 풀린다");
+    }
+
+    [UnityTest]
+    public IEnumerator Frost_SlowsAxe_AxeBounces_FullChargedSlamBreaksIt()
+    {
+        yield return Begin(new Vector2(655f, 0f));
+        debuffs.Apply(Def<FrostDef>(), From(1));
+        Assert.IsTrue(axe.Frozen, "도끼가 언다");
+        Assert.Less(player.Modifiers.AttackSpeedScale, 1f, "평타가 느려진다");
+        Assert.IsTrue(player.Modifiers.Blocks(PlayerAction.AxeSkill), "E, Q를 못 쓴다");
+
+        // 오른쪽 끝 벽(670)으로 던진 도끼는 박히지 않고 튕겨 돌아온다
+        bool stuck = false;
+        float handY = player.hand.position.y;
+        float t = 0f;
+        while (t < 2.5f)
+        {
+            player.Input.Scripted = new PlayerInput.ScriptedInput { aimHeld = true, throwHeld = true, aimPoint = new Vector2(675f, handY) };
+            stuck |= axe.State == AxeState.Stuck;
+            t += Time.deltaTime;
+            yield return null;
+        }
+        yield return Hold(1.5f, Input());
+        Assert.IsFalse(stuck, "언 도끼는 벽에 박히지 않는다");
+        Assert.AreEqual(AxeState.Held, axe.State);
+
+        // 덜 모은 차지 공격으로는 깨지지 않는다
+        var press = Input(); press.attack = true; press.attackHeld = true;
+        var held = Input(); held.attackHeld = true;
+        yield return Tap(press);
+        yield return Hold(0.6f, held);
+        yield return Hold(1.2f, Input());
+        Assert.IsTrue(debuffs.Has<FrostDebuff>(), "덜 모으면 얼음이 깨지지 않는다");
+
+        // 가득 모아 내리찍으면 깨진다
+        yield return Tap(press);
+        yield return Hold(2f, held);
+        Assert.IsTrue(player.Melee.Charging);
+        yield return Hold(1.2f, Input());
+        Assert.IsFalse(debuffs.Has<FrostDebuff>(), "가득 모은 차지 공격이 얼음을 깬다");
+        Assert.IsFalse(axe.Frozen);
     }
 }

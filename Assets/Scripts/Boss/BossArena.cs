@@ -109,9 +109,12 @@ public class BossArena : MonoBehaviour
             float ratio = alive ? Mathf.Clamp01((float)b.Body.Hp / Mathf.Max(1, b.Body.Health.maxHp)) : 0f;
             string name = names[i];
             GUI.Label(new Rect(x, y - 40f, barW, 36f), alive ? name : name + "  (쓰러짐)", UiKit.Small);
-            UiKit.Fill(new Rect(x, y, barW, 18f), new Color(0f, 0f, 0f, 0.7f));
-            Color fill = alive && b.Enraged ? new Color(0.95f, 0.35f, 0.2f) : new Color(0.75f, 0.12f, 0.12f);
-            UiKit.Fill(new Rect(x + 2f, y + 2f, (barW - 4f) * ratio, 14f), fill);
+            // 쇠틀 막대 (그림이 없으면 예전 사각형). 그림의 채움은 이미 붉어서 강해지면 밝게만 물들인다
+            bool art = UiKit.Art("boss_frame");
+            Color fill = alive && b.Enraged
+                ? (art ? new Color(1f, 0.75f, 0.55f) : new Color(0.95f, 0.35f, 0.2f))
+                : (art ? Color.white : new Color(0.75f, 0.12f, 0.12f));
+            UiKit.Bar(art ? new Rect(x, y - 12f, barW, 42f) : new Rect(x, y, barW, 18f), ratio, fill);
             x += barW + 40f;
         }
         UiKit.End();

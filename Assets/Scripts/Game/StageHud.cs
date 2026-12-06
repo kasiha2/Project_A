@@ -28,9 +28,19 @@ public class StageHud : MonoBehaviour
         }
         else
         {
-            string hint = guide ? guide.ShortHintAt(player.transform.position.x) : "";
-            if (!string.IsNullOrEmpty(hint)) GUI.Label(new Rect(24f, 24f, 760f, 260f), hint, UiKit.Box);
+            string hint = guide && GameSettings.ShowGuide ? guide.ShortHintAt(player.transform.position.x) : "";
+            if (!string.IsNullOrEmpty(hint))
+            {
+                // 상자 높이를 글 길이에 맞춘다 (빈 쇠판이 크게 남지 않게)
+                var content = new GUIContent(hint);
+                float h = Mathf.Min(260f, UiKit.Box.CalcHeight(content, 760f));
+                GUI.Label(new Rect(24f, 24f, 760f, h), content, UiKit.Box);
+            }
             GUI.Label(new Rect(24f, UiKit.RefHeight - 56f, 400f, 40f), "F1 조작법   Esc 일시정지", UiKit.Small);
+            // 금화와 정화 부적 (디버프는 UI 없이 몸으로 보여 준다)
+            string purse = "금화 " + PlayerProgress.Coins;
+            if (PlayerProgress.Charms > 0) purse += "     정화 부적 " + PlayerProgress.Charms + " (" + KeyBindings.Label(GameAction.UseItem) + ")";
+            GUI.Label(new Rect(UiKit.Width - 524f, 24f, 500f, 40f), purse, UiKit.Small);
         }
         UiKit.End();
     }

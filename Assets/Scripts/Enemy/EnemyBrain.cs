@@ -78,7 +78,7 @@ public class EnemyBrain : MonoBehaviour
         if (!p || !self.Alive) return;
         Vector2 to = (Vector2)p.Col.bounds.center - (Vector2)self.Col.bounds.center;
         // 발견하고 나면 주인공 쪽을 본다 (방패를 든 적은 이쪽으로 방패를 돌린다). 맞거나 스턴 중에는 돌아서지 못한다
-        if (Current != Mode.Patrol && self.CanAct && Mathf.Abs(to.x) > 0.1f) self.FacingX = to.x > 0f ? 1 : -1;
+        if (Current != Mode.Patrol && self.CanAct && Mathf.Abs(to.x) > 0.1f && !self.FacingLocked) self.FacingX = to.x > 0f ? 1 : -1;
 
         switch (Current)
         {
@@ -152,7 +152,7 @@ public class EnemyBrain : MonoBehaviour
         if (!ground) return false;
         if (self.Motor.WallDistance(dir, Layers.GroundMask, 0.3f) < 0.15f) return false;
         self.Motor.Walk(dir * speed);
-        self.FacingX = dir;
+        if (!self.FacingLocked) self.FacingX = dir;
         return true;
     }
 }

@@ -27,7 +27,7 @@ public class ShackleDef : DebuffDef
         displayName = "족쇄";
         part = BodyPart.Feet;
         restrictsMovement = true;
-        maxStacks = 3;
+        maxStacks = 5; // 같은 종류만으로 봉인되려면 1.5배 (DebuffManager.sameTypeWeight)
     }
 
     public override Debuff Create() => new ShackleDebuff(this);
@@ -62,11 +62,22 @@ public class ShackleDebuff : Debuff
             var hit = Physics2D.Raycast(probe, Vector2.down, 4f, P.groundMask);
             anchor = hit.collider ? hit.point : (Vector2)P.transform.position;
         }
-        chain ??= new ChainRenderer("Shackle", def.chainColor, new Vector2(0.17f, 0.1f), 0.24f, 9);
+        if (chain == null)
+        {
+            chain = new ChainRenderer("Shackle", def.chainColor, new Vector2(0.17f, 0.1f), 0.24f, 9);
+            // 주인공 도끼 사슬과 같은 고리 그림을 붉은 마법 빛으로 물들인다
+            var hero = HeroSprites.Load();
+            if (hero && hero.chain)
+            {
+                chain.SetLinkSprite(hero.chain, Color.Lerp(Color.white, def.chainColor, 0.5f));
+                chain.SetOutline(new Color(1f, 0.45f, 0.35f, 0.9f)); // 어두운 배경에서도 보이게 붉은 테두리
+            }
+        }
         if (!stake)
         {
             stake = Effects.Quad(anchor, new Vector2(0.22f, 0.4f), def.chainColor * 0.8f, 9);
             stake.name = "ShackleStake";
+            if (PropArt.Apply(stake, "fx_stake")) PropArt.Outline(stake, new Color(1f, 0.45f, 0.35f, 0.9f)); // 땅에 박힌 말뚝 그림 (21, 아래 피벗)
             stake.transform.SetParent(chain.Root, true);
         }
         stake.transform.position = anchor;
@@ -81,8 +92,18 @@ public class ShackleDebuff : Debuff
         chain?.Destroy();
     }
 
+    SpriteRenderer cuff;
+
     public override void Tick(float dt)
     {
+        // 발목 고리 그림 (21)
+        if (!cuff && PropArt.Get("fx_cuff"))
+        {
+            cuff = PropArt.Spawn("fx_cuff", Ankle, Vector2.zero, Color.white, 11);
+            cuff.transform.SetParent(chain.Root, true);
+            PropArt.Outline(cuff, new Color(1f, 0.45f, 0.35f, 0.9f));
+        }
+        if (cuff) cuff.transform.position = Ankle;
         chain.Begin();
         chain.Segment(Ankle, anchor);
         chain.End();

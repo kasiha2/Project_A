@@ -69,4 +69,75 @@ public class PlowTests : GameplayTestBase
         Assert.AreEqual(3, watch.DeadCount, "벽에 몰린 적은 벽과 함께 압사해야 한다");
         Assert.Greater(player.transform.position.x, 339.6f, "벽을 부수고 관성으로 밀려 나가야 한다");
     }
+
+    [UnityTest]
+    public IEnumerator Charge_RightAtBarricade_TooSlow_OnlyCracksIt()
+    {
+        // 2번 필드 가벽(x 224) 바로 앞에서 돌진: 도움닫기가 없어 속도 7에 못 미치면 가벽은 버틴다
+        yield return TeleportAndSettle(new Vector2(222.6f, 0f), 0.4f);
+        var wall = FindInScene("F2_Barricade");
+        var s = Input(1f); s.charge = true;
+        yield return Hold(1.2f, s);
+        Assert.IsTrue(wall.activeSelf, "느린 관성 돌진으로는 가벽이 부서지지 않는다");
+        Assert.Less(player.transform.position.x, 223.6f, "몸은 가벽 앞에서 멈춘다");
+    }
+
+    [UnityTest]
+    public IEnumerator ChargedSlam_BreaksBarricade()
+    {
+        // 붙어 있는 가벽은 차지 내리찍기로 부순다
+        yield return TeleportAndSettle(new Vector2(222.6f, 0f), 0.4f);
+        var wall = FindInScene("F2_Barricade");
+        Vector2 aim = new(230f, 1f);
+        var press = Input(0f, aim); press.attack = true; press.attackHeld = true;
+        yield return Tap(press);
+        var hold = Input(0f, aim); hold.attackHeld = true;
+        yield return Hold(1.0f, hold);
+        yield return Hold(1.1f, Input(0f, aim));
+        Assert.IsFalse(wall.activeSelf, "차지 내리찍기로 가벽이 부서져야 한다");
+    }
+
+    [UnityTest]
+    public IEnumerator Charge_PilesUpJumbledWithinTwoUnits_AndCarriesAtMostTen()
+    {
+        // 8번 대응 연습장 평지: 다른 적을 치우고 잡몹 14명을 줄 세워 관성 돌진
+        foreach (var e in EnemiesBetween(1000f, 1185f)) e.gameObject.SetActive(false);
+        yield return TeleportAndSettle(new Vector2(1004f, 0f), 0.3f);
+        var proto = Object.FindObjectsByType<Enemy>().First(e => e.Grade == EnemyGrade.Grunt && e.Alive);
+        var grunts = new System.Collections.Generic.List<Enemy>();
+        for (int i = 0; i < 14; i++)
+        {
+            var go = Object.Instantiate(proto.gameObject, new Vector3(1011f + i * 0.7f, 0.5f, 0f), Quaternion.identity);
+            if (go.TryGetComponent(out EnemyBrain b)) b.enabled = false;
+            if (go.TryGetComponent(out EnemyAttacker a)) a.enabled = false;
+            grunts.Add(go.GetComponent<Enemy>());
+        }
+        yield return Hold(0.3f, Input());
+
+        int maxPile = 0, swaps = 0;
+        float maxDepth = 0f, maxAhead = 0f;
+        Enemy[] lastOrder = null;
+        var s = Input(1f); s.charge = true;
+        yield return Hold(3f, s, () =>
+        {
+            maxPile = Mathf.Max(maxPile, player.Plow.PileCount);
+            maxDepth = Mathf.Max(maxDepth, player.Plow.PileDepth);
+            float front = player.Col.bounds.max.x;
+            var held = player.Plow.Pile.Where(e => e && e.Alive).ToArray();
+            if (player.Plow.PileCount >= 3)
+            {
+                foreach (var e in held) maxAhead = Mathf.Max(maxAhead, e.Col.bounds.max.x - front);
+                var order = held.OrderBy(e => e.transform.position.x).ToArray();
+                if (lastOrder != null && order.Length == lastOrder.Length && !order.SequenceEqual(lastOrder)) swaps++;
+                lastOrder = order;
+            }
+        });
+        yield return Hold(0.5f, Input());
+
+        Assert.AreEqual(10, maxPile, "관성 돌진에 휘말리는 적은 10명까지");
+        Assert.LessOrEqual(maxDepth, player.Plow.pileMaxDepth + 0.05f, "더미는 몸 앞 2칸 안에 뭉친다");
+        Assert.LessOrEqual(maxAhead, player.Plow.pileMaxDepth + 0.15f, "휘말린 적은 몸 앞 2칸을 넘지 않는다");
+        Assert.Greater(swaps, 0, "밀리는 동안 앞뒤가 뒤섞여야 한다");
+        Assert.IsTrue(grunts.Any(e => e.transform.position.x < player.transform.position.x), "넘친 적은 머리 위로 튕겨 뒤로 넘어간다");
+    }
 }

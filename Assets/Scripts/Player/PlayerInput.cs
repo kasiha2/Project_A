@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// 주인공 입력: 키보드/마우스 또는 자동 테스트 입력(Scripted)을 읽어 상태와 한 번 누름(latch)으로 정리한다.
 /// 한 번 누름은 Update에서 켜지고 FixedUpdate가 끝날 때(PlayerController) ConsumeLatches로 꺼진다.
+/// 키는 KeyBindings(키 변경 메뉴)에서 읽는다. 방향키 이동과 ↓ 내려찍기, L(E 대체)은 늘 함께 동작한다.
 /// </summary>
 public class PlayerInput : MonoBehaviour
 {
@@ -21,7 +22,7 @@ public class PlayerInput : MonoBehaviour
     public struct ScriptedInput
     {
         public float move;
-        public bool up, charge, jumpHeld, throwHeld, aimHeld, shieldHeld, attackHeld, attack, pull, axeDash, slam, shieldSwitch;
+        public bool up, charge, jumpHeld, throwHeld, aimHeld, shieldHeld, attackHeld, attack, pull, axeDash, slam, shieldSwitch, recall, useItem;
         public Vector2 aimPoint;
     }
     [System.NonSerialized] public ScriptedInput? Scripted;
@@ -48,6 +49,10 @@ public class PlayerInput : MonoBehaviour
     public bool SlamPressed { get; private set; }
     public bool ParryPressed { get; private set; }
     public bool SwitchPressed { get; private set; }
+    /// <summary>F: 도끼 회수 / 상호작용 (헌금함 등).</summary>
+    public bool RecallPressed { get; private set; }
+    /// <summary>G: 정화 부적 쓰기.</summary>
+    public bool UseItemPressed { get; private set; }
     /// <summary>평타 키를 이번에 눌렀다 (무장 봉쇄 몸부림 등). 공격 시작은 AttackBuffered를 쓴다.</summary>
     public bool AttackPressed { get; private set; }
 
@@ -85,7 +90,7 @@ public class PlayerInput : MonoBehaviour
     public void Read()
     {
         bool prevJump = JumpHeld, prevThrow = ThrowHeld, prevShield = ShieldHeld;
-        bool attack, pull, dash, slam, swap, throwNow, jumpNow, shieldNow;
+        bool attack, pull, dash, slam, swap, throwNow, jumpNow, shieldNow, recall, useItem;
 
         if (Scripted.HasValue)
         {
@@ -100,8 +105,8 @@ public class PlayerInput : MonoBehaviour
             AimMode = useMouseAim && s.aimHeld;
             HasAimPoint = s.aimPoint != Vector2.zero;
             aimPoint = HasAimPoint ? s.aimPoint : AimOrigin + new Vector2(player.Facing, 0f) * 5f;
-            attack = s.attack; pull = s.pull; dash = s.axeDash; slam = s.slam; swap = s.shieldSwitch;
-            s.attack = s.pull = s.axeDash = s.slam = s.shieldSwitch = false;
+            attack = s.attack; pull = s.pull; dash = s.axeDash; slam = s.slam; swap = s.shieldSwitch; recall = s.recall; useItem = s.useItem;
+            s.attack = s.pull = s.axeDash = s.slam = s.shieldSwitch = s.recall = s.useItem = false;
             Scripted = s;
         }
         else
@@ -111,23 +116,23 @@ public class PlayerInput : MonoBehaviour
             var mouse = Mouse.current;
 
             float move = 0f;
-            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move -= 1f;
-            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move += 1f;
+            if (KeyBindings.Held(GameAction.MoveLeft) || kb.leftArrowKey.isPressed) move -= 1f;
+            if (KeyBindings.Held(GameAction.MoveRight) || kb.rightArrowKey.isPressed) move += 1f;
             Move = move;
-            UpHeld = kb.wKey.isPressed || kb.upArrowKey.isPressed;
-            ChargeHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-            jumpNow = kb.spaceKey.isPressed;
+            UpHeld = KeyBindings.Held(GameAction.Up) || kb.upArrowKey.isPressed;
+            ChargeHeld = KeyBindings.Held(GameAction.Charge) || kb.rightShiftKey.isPressed;
+            jumpNow = KeyBindings.Held(GameAction.Jump);
             if (useMouseAim)
             {
-                // 좌클릭 = 평타, Ctrl = 조준 모드, 조준 모드에서 좌클릭 홀드 = 도끼 던지기(떼면 회수), 우클릭 = 방패
-                bool ctrl = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
-                bool lmbHeld = mouse != null && mouse.leftButton.isPressed;
-                bool lmbPressed = mouse != null && mouse.leftButton.wasPressedThisFrame;
+                // 공격(좌클릭) = 평타, 조준(Ctrl) = 조준 모드, 조준 모드에서 공격 홀드 = 도끼 던지기(떼면 회수), 방패(우클릭)
+                bool ctrl = KeyBindings.Held(GameAction.Aim) || kb.rightCtrlKey.isPressed;
+                bool atkHeld = KeyBindings.Held(GameAction.Attack);
+                bool atkPressed = KeyBindings.Pressed(GameAction.Attack);
                 AimMode = ctrl;
-                throwNow = kb.kKey.isPressed || (ctrl && lmbHeld);
-                attack = kb.jKey.wasPressedThisFrame || (!ctrl && lmbPressed);
-                AttackHeld = kb.jKey.isPressed || (!ctrl && lmbHeld);
-                shieldNow = mouse != null && mouse.rightButton.isPressed; // 짧게 패링, 누르고 있으면 가드
+                throwNow = KeyBindings.Held(GameAction.ThrowKey) || (ctrl && atkHeld);
+                attack = KeyBindings.Pressed(GameAction.AttackKey) || (!ctrl && atkPressed);
+                AttackHeld = KeyBindings.Held(GameAction.AttackKey) || (!ctrl && atkHeld);
+                shieldNow = KeyBindings.Held(GameAction.Shield); // 짧게 패링, 누르고 있으면 가드
                 UpdateMouseAimPoint(mouse);
             }
             else
@@ -140,10 +145,12 @@ public class PlayerInput : MonoBehaviour
                 shieldNow = false;
                 HasAimPoint = false;
             }
-            pull = kb.eKey.wasPressedThisFrame || kb.lKey.wasPressedThisFrame;
-            dash = kb.qKey.wasPressedThisFrame;
-            slam = kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame;
-            swap = kb.rKey.wasPressedThisFrame; // R: 방패 등 ↔ 손 (재시작은 필드 번호 키)
+            pull = KeyBindings.Pressed(GameAction.Pull) || kb.lKey.wasPressedThisFrame;
+            dash = KeyBindings.Pressed(GameAction.AxeDash);
+            slam = KeyBindings.Pressed(GameAction.Slam) || kb.downArrowKey.wasPressedThisFrame;
+            swap = KeyBindings.Pressed(GameAction.ShieldSwitch); // R: 방패 등 ↔ 손 (재시작은 필드 번호 키)
+            recall = KeyBindings.Pressed(GameAction.Recall);
+            useItem = KeyBindings.Pressed(GameAction.UseItem);
         }
 
         JumpHeld = jumpNow;
@@ -157,12 +164,14 @@ public class PlayerInput : MonoBehaviour
         if (dash) DashPressed = true;
         if (slam) SlamPressed = true;
         if (swap) SwitchPressed = true;
+        if (recall) RecallPressed = true;
+        if (useItem) UseItemPressed = true;
     }
 
     /// <summary>FixedUpdate가 끝날 때: 한 번 누름을 끈다.</summary>
     public void ConsumeLatches()
     {
-        ThrowPressed = PullPressed = DashPressed = SlamPressed = ParryPressed = SwitchPressed = AttackPressed = false;
+        ThrowPressed = PullPressed = DashPressed = SlamPressed = ParryPressed = SwitchPressed = AttackPressed = RecallPressed = UseItemPressed = false;
     }
 
     void UpdateMouseAimPoint(Mouse mouse)

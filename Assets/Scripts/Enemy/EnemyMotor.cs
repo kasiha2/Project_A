@@ -27,7 +27,46 @@ public class EnemyMotor : MonoBehaviour
         col = GetComponent<Collider2D>();
     }
 
+    // 사슬에 묶임 (방패에 박힌 도끼): 매 프레임 Tether로 갱신, 끊기면 풀린다
+    float tetherRatio, tetherTime = -10f;
+    int tetherAway;
+    bool Tethered => Time.time - tetherTime < 0.1f;
+
+    /// <summary>
+    /// 사슬에 묶였다 (주인공의 족쇄와 같다): ratio = 사슬 경로 길이 / 최대 길이, awayDir = 주인공에게서 멀어지는 쪽.
+    /// 멀어지는 쪽으로는 한계에 가까울수록 느려지고, 한계(1)에서는 더 못 간다. 다가가는 쪽은 그대로.
+    /// </summary>
+    public void Tether(float ratio, int awayDir)
+    {
+        tetherRatio = ratio;
+        tetherAway = awayDir;
+        tetherTime = Time.time;
+    }
+
+    /// <summary>멀어지는 쪽 속도 배율 (고무줄처럼 당겨진다).</summary>
+    float TetherScale(float vx)
+    {
+        if (!Tethered || vx * tetherAway <= 0f) return 1f;
+        const float slack = 0.6f;
+        if (tetherRatio <= slack) return 1f;
+        return Mathf.Clamp01((1f - tetherRatio) / (1f - slack));
+    }
+
+    void ApplyTether()
+    {
+        if (!Tethered || flying) return;
+        var v = rb.linearVelocity;
+        float k = TetherScale(v.x);
+        if (k < 1f) rb.linearVelocity = new Vector2(v.x * k, v.y);
+    }
+
     void FixedUpdate()
+    {
+        FixedStep();
+        ApplyTether();
+    }
+
+    void FixedStep()
     {
         float dt = Time.fixedDeltaTime;
         if (flying)

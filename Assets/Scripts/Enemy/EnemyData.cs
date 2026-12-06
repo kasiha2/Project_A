@@ -57,6 +57,8 @@ public class EnemyData : ScriptableObject
     [Tooltip("근접: 예고가 끝날 때 이 거리 안이면 공격이 들어간다")]
     public float meleeReach = 2.1f;
     public float telegraphTime = 0.55f;
+    [Tooltip("근접: 패링 타이밍(괄호가 노랗게 번쩍임)부터 실제 판정까지. 사람이 보고 누르는 시간만큼 늦춘다 (초안)")]
+    public float strikeDelay = 0.2f;
     public float cooldown = 1.4f;
     [Tooltip("높이 차이가 이보다 크면 공격하지 않는다")]
     public float verticalRange = 1.6f;
@@ -64,6 +66,8 @@ public class EnemyData : ScriptableObject
     [Tooltip("패링으로 되돌아온 투사체가 쏜 적에게 주는 데미지")]
     public int reflectedDamage = 3;
     public Color projectileColor = new(0.95f, 0.45f, 0.95f);
+    [Tooltip("투사체 그림 (Resources/Props 이름: arrow, harpoon, poison_vial, smoke_bomb, coin). 비우면 색 사각형(마법 구체)")]
+    public string projectileArt = "";
     [Tooltip("이 공격에 맞으면(피격) 붙는 디버프. 비우면 디버프 없음")]
     public DebuffDef payload;
 

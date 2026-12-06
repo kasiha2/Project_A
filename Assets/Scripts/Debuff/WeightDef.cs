@@ -37,11 +37,21 @@ public class WeightDebuff : Debuff
         slab.transform.SetParent(P.visual, false);
         slab.transform.localPosition = new Vector3(-0.08f, 1.98f, 0f);
         slab.transform.localScale = new Vector3(1.15f, 0.34f, 1f);
-        rune = Effects.Quad(Vector2.zero, Vector2.one, def.runeColor, 10);
-        rune.name = "WeightRune";
-        rune.transform.SetParent(slab.transform, false);
-        rune.transform.localScale = new Vector3(0.18f, 0.5f, 1f);
-        rune.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        if (PropArt.Apply(slab, "seal_slab"))
+        {
+            // 돌판 그림 (17): 등에 비스듬히 업힌 묘비처럼. 문양은 그림에 있어서 따로 그리지 않는다 (초안)
+            slab.transform.localPosition = new Vector3(-0.38f, 1.55f, 0f);
+            slab.transform.localRotation = Quaternion.Euler(0f, 0f, 18f);
+            slab.transform.localScale = Vector3.one * 1.2f;
+        }
+        else
+        {
+            rune = Effects.Quad(Vector2.zero, Vector2.one, def.runeColor, 10);
+            rune.name = "WeightRune";
+            rune.transform.SetParent(slab.transform, false);
+            rune.transform.localScale = new Vector3(0.18f, 0.5f, 1f);
+            rune.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        }
         P.View.posture *= def.posture;
         Effects.Debris(new Bounds((Vector2)P.transform.position + new Vector2(0f, 2.1f), new Vector3(1f, 0.3f, 0f)), def.slabColor, 6, Vector2.down * 3f, 0.4f);
         CameraRig.Shake(0.25f, 0.15f);
@@ -66,5 +76,6 @@ public class WeightDebuff : Debuff
     public override void Tick(float dt)
     {
         if (rune) rune.color = new Color(def.runeColor.r, def.runeColor.g, def.runeColor.b, 0.6f + 0.4f * Mathf.Sin(Time.time * 5f));
+        else if (slab) slab.color = Color.Lerp(Color.white, def.runeColor, 0.25f + 0.2f * Mathf.Sin(Time.time * 5f)); // 문양이 맥박치듯
     }
 }

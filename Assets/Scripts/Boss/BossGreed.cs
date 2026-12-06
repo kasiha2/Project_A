@@ -6,6 +6,8 @@ using UnityEngine;
 /// - 동전 뿌리기: 동전 세 닢을 부채꼴로 던진다 (디버프 없음, 패링하면 되돌아간다).
 /// - 낚아채기: 예고 뒤 달려들어, 맞으면 약탈 (손에 든 도끼, 없으면 방패).
 /// - 훔친 뒤: 아레나 안을 도망다니며 놀린다. 벽에 몰리고 주인공이 가까우면 머리 위로 뛰어넘는다.
+///   주인공에게서 먼 발판으로 뛰어올라 도망치고, 발판까지 쫓아오면 반대쪽으로 뛰어내린다.
+/// - 훔치지 않았을 때도 가끔 발판 위로 올라가 위에서 동전을 뿌린다.
 ///   훔친 동안 무엇에든 맞으면 보따리를 떨어뜨리고 휘청인다 (주먹으로도 되찾을 수 있다).
 /// - 강해지면: 휘파람으로 부하를 부른다 (hireCooldown마다).
 /// 수치는 초안.
@@ -21,6 +23,10 @@ public class BossGreed : BossBase, ILootCarrier
     [Tooltip("훔친 뒤 도망치는 속도 (주인공 걷기 4보다 조금 빠르다. 관성 돌진이면 따라잡는다)")]
     public float fleeSpeed = 4.6f;
     public float leapCooldown = 2f;
+    [Tooltip("발판으로 뛰어오르는 간격 (도망칠 때)")]
+    public float platformCooldown = 3f;
+    [Tooltip("훔치지 않았을 때 발판에 올라가는 간격")]
+    public float perchCooldown = 6f;
     public float dropStunTime = 1.1f;
 
     [Header("강해지면: 부하 부르기")]
@@ -35,7 +41,7 @@ public class BossGreed : BossBase, ILootCarrier
 
     LootDebuff carried;
     SpriteRenderer sack;
-    float leapTimer, tauntTimer, hireTimer;
+    float leapTimer, tauntTimer, hireTimer, platformTimer, perchTimer;
 
     public bool Carrying => carried != null && !carried.Removed;
 
@@ -56,7 +62,7 @@ public class BossGreed : BossBase, ILootCarrier
         carried = loot;
         if (!sack)
         {
-            sack = Effects.Quad(Vector2.zero, new Vector2(0.6f, 0.55f), new Color(0.6f, 0.45f, 0.25f), 6);
+            sack = PropArt.Spawn("bundle", Vector2.zero, new Vector2(0.6f, 0.55f), new Color(0.6f, 0.45f, 0.25f), 6); // 보따리 그림 (17)
             sack.name = "LootSack";
             sack.transform.SetParent(transform, false);
             sack.transform.localPosition = new Vector3(-0.4f, 0.3f, 0f);
@@ -65,8 +71,9 @@ public class BossGreed : BossBase, ILootCarrier
         Say("헤헤, 이건 이제 내 거다!");
     }
 
-    void Update()
+    protected override void Update()
     {
+        base.Update();
         if (carried != null && carried.Removed) EndCarry(); // 보따리를 주웠거나 초기화됨
         if (!Carrying || !Alive) return;
         tauntTimer -= Time.deltaTime;
@@ -75,14 +82,48 @@ public class BossGreed : BossBase, ILootCarrier
 
     protected override void IdleMove()
     {
+        PoseHint = Carrying ? "flee" : null; // 훔친 보따리를 안고 도망다닌다
         leapTimer -= Time.fixedDeltaTime;
+        platformTimer -= Time.fixedDeltaTime;
+        perchTimer -= Time.fixedDeltaTime;
+        bool onPlatform = OnPlatform(out _);
         if (!Carrying)
         {
+            // 가끔 발판 위로 올라가 위에서 동전을 뿌린다. 주인공이 가까이 오면 내려온다
+            if (onPlatform)
+            {
+                if (DistToPlayer < 2.8f && Grounded && leapTimer <= 0f) { leapTimer = leapCooldown; Leap(new Vector2(-DirToPlayer * 6f, 7f)); }
+                return;
+            }
+            if (perchTimer <= 0f && Grounded && FarPlatform(out var perch))
+            {
+                perchTimer = perchCooldown * Random.Range(0.8f, 1.3f);
+                JumpTo(new Vector2(perch.x, perch.top));
+                return;
+            }
             KeepDistance(3.5f, 6f, moveSpeed);
             return;
         }
         // 도망: 주인공 반대쪽으로. 벽에 몰렸고 주인공이 가까우면 머리 위로 뛰어넘는다
         int away = -DirToPlayer;
+        if (onPlatform)
+        {
+            // 발판 위: 주인공이 쫓아 올라오거나 바로 아래까지 오면 반대쪽으로 뛰어내린다
+            if (DistToPlayer < 3f && Grounded && leapTimer <= 0f)
+            {
+                leapTimer = leapCooldown;
+                Leap(new Vector2(away * 7f, 8f));
+                Say("어림없지!", 1f);
+            }
+            return;
+        }
+        if (platformTimer <= 0f && Grounded && DistToPlayer < 6f && FarPlatform(out var p))
+        {
+            platformTimer = platformCooldown;
+            JumpTo(new Vector2(p.x, p.top));
+            Say("여기까지 올라와 보시지!", 1.2f);
+            return;
+        }
         bool cornered = self.Motor.WallDistance(away, Layers.GroundMask, 1f) < 0.8f;
         if (cornered && DistToPlayer < 3.2f && leapTimer <= 0f && Grounded)
         {
@@ -111,17 +152,19 @@ public class BossGreed : BossBase, ILootCarrier
         bool ok = false;
         yield return Telegraph(Tele(coinTelegraph), r => ok = r);
         if (!ok) yield break;
-        for (int i = -1; i <= 1; i++) Shoot(i * 12f, coinSpeed, null, CoinColor, 2);
+        PoseHint = "toss";
+        for (int i = -1; i <= 1; i++) Shoot(i * 12f, coinSpeed, null, CoinColor, 2, "coin");
         yield return new WaitForSeconds(0.35f);
     }
 
     IEnumerator Snatch()
     {
         bool ok = false;
-        yield return Telegraph(Tele(snatchTelegraph), r => ok = r);
+        yield return Telegraph(Tele(snatchTelegraph), r => ok = r, true);
         if (!ok) yield break;
         int dir = DirToPlayer;
         Dash(dir * snatchSpeed, snatchTime);
+        PoseHint = "snatch";
         while (Dashing && Ok)
         {
             var p = Player;
@@ -145,6 +188,7 @@ public class BossGreed : BossBase, ILootCarrier
     {
         hireTimer = Time.time + hireCooldown;
         bool ok = false;
+        PoseHint = "taunt";
         yield return Telegraph(Tele(0.6f), r => ok = r);
         if (!ok) yield break;
         Say("너희들! 돈값 해라!", 2f);

@@ -16,6 +16,8 @@ public struct HitInfo
     public float power;
     /// <summary>방패병의 방패를 반으로 가른다 (차지 공격, Q 도끼 돌진).</summary>
     public bool splitsShield;
+    /// <summary>차지 공격(모아서 내리찍기). 관성 돌진으로 부서지는 벽(가벽)도 부순다.</summary>
+    public bool charged;
 }
 
 public interface IHittable

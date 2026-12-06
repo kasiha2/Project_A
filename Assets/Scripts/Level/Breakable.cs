@@ -15,7 +15,8 @@ public enum BreakFlags
 /// <summary>
 /// 무게로 부술 수 있는 지형. 바리케이드(돌진), 약한 바닥(높은 곳에서 내려찍기) 등.
 /// 桜井 #030 판정이 있는 것을 강조: 부서지는 지형에는 불규칙한 금(#222)을 그려 부서지지 않는 벽과 한눈에 구별되게 한다.
-/// 높이가 모자란 내려찍기는 금만 하나 더 가고 버틴다.
+/// 높이가 모자란 내려찍기, 너무 느린 관성 돌진은 금만 하나 더 가고 버틴다.
+/// 관성 돌진으로 부서지는 벽(가벽)은 차지 공격(모아서 내리찍기)으로도 부서진다.
 /// </summary>
 public class Breakable : MonoBehaviour, IHittable
 {
@@ -28,6 +29,11 @@ public class Breakable : MonoBehaviour, IHittable
     public float cracksPerUnit = 0.6f;
 
     readonly List<GameObject> cracks = new();
+    /// <summary>부수기에 모자란 충격을 받았다 (그림이 있으면 금 간 그림으로 바꾼다).</summary>
+    public event System.Action Bumped;
+
+    /// <summary>이 공격으로 부서지는가 (차지 공격은 관성 돌진으로 부서지는 벽도 부순다).</summary>
+    public bool Accepts(HitInfo hit) => Accepts(hit.type) || (hit.charged && hit.type == HitType.Melee && Accepts(HitType.Charge));
 
     public bool Accepts(HitType type) => type switch
     {
@@ -88,22 +94,33 @@ public class Breakable : MonoBehaviour, IHittable
         foreach (var c in cracks) if (c) Destroy(c);
     }
 
+    /// <summary>부수기에 모자란 충격 (낮은 내려찍기, 느린 관성 돌진): 흔들리며 금만 하나 더 간다.</summary>
+    public void Bump(Vector2 point)
+    {
+        var col = GetComponent<Collider2D>();
+        Bounds b = col ? col.bounds : new Bounds(transform.position, Vector3.one);
+        CameraRig.Shake(0.12f, 0.1f);
+        Bumped?.Invoke();
+        Effects.Dust(new Vector2(Mathf.Clamp(point.x, b.min.x, b.max.x), b.min.y), 0.5f, new Color(debrisColor.r, debrisColor.g, debrisColor.b, 0.6f));
+        if (cracks.Count < 40)
+            AddCrack(new Vector2(Mathf.Clamp(point.x, b.min.x + 0.1f, b.max.x - 0.1f), Mathf.Clamp(point.y, b.min.y + 0.1f, b.max.y - 0.1f)), b);
+    }
+
     public void TakeHit(HitInfo hit)
     {
-        if (!Accepts(hit.type)) return;
+        if (!Accepts(hit)) return;
         var col = GetComponent<Collider2D>();
         Bounds b = col ? col.bounds : new Bounds(transform.position, Vector3.one);
         if (hit.type == HitType.Slam && hit.power < minSlamHeight)
         {
-            CameraRig.Shake(0.1f, 0.1f); // 금만 가고 버틴다
-            if (cracks.Count < 40) AddCrack(new Vector2(Mathf.Clamp(hit.point.x, b.min.x + 0.1f, b.max.x - 0.1f), b.max.y - 0.1f), b);
+            Bump(new Vector2(hit.point.x, b.max.y)); // 금만 가고 버틴다
             return;
         }
         Effects.Debris(b, debrisColor, debrisCount);
         Effects.Smoke(b.center, Mathf.Min(2f, Mathf.Max(b.size.x, b.size.y) * 0.6f), 3);
         CameraRig.Shake(0.35f, 0.25f);
         CameraRig.HitStop(0.06f);
-        if (hit.type == HitType.Charge) CameraRig.ScreenFlash(0.4f);
+        if (hit.type == HitType.Charge || hit.charged) CameraRig.ScreenFlash(0.4f);
         gameObject.SetActive(false);
     }
 }

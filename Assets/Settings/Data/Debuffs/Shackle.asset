@@ -15,7 +15,7 @@ MonoBehaviour:
   displayName: "\uC871\uC1C4"
   part: 0
   restrictsMovement: 1
-  maxStacks: 3
+  maxStacks: 5
   slackLength: 2.5
   maxLength: 4.5
   minSpeedScale: 0.25

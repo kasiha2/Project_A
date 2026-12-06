@@ -51,6 +51,7 @@ public class BountyDebuff : Debuff
         mark.name = "BountyMark";
         mark.transform.SetParent(P.transform, false);
         mark.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        if (PropArt.Apply(mark, "fx_bounty")) mark.transform.localRotation = Quaternion.identity; // 현상금 밀랍 봉인 그림 (21)
         EnemyAttacker.RangedTempo = def.rangedTempo;
         timer = 0.6f;
         WorldText.Say("현상금이다!", (Vector2)P.transform.position + new Vector2(0f, 2.8f), def.markColor, 1.2f);
@@ -78,6 +79,24 @@ public class BountyDebuff : Debuff
         if (def.gruntPrefab && SpawnedAlive < def.maxAlive) Spawn();
     }
 
+    /// <summary>
+    /// 잡몹 하나. 스테이지가 정한 잡몹(StageFlow.bountyGrunt, 왕국은 기사)이 있으면 그 데이터로 바꿔 끼운다:
+    /// 꺼진 그릇 아래에 만들어 Awake 전에 데이터를 바꾼 뒤 꺼낸다 (컴포넌트들이 Awake에서 데이터를 읽는다).
+    /// </summary>
+    GameObject SpawnGrunt(Vector2 at)
+    {
+        var data = StageFlow.Instance ? StageFlow.Instance.bountyGrunt : null;
+        if (!data) return Object.Instantiate(def.gruntPrefab, at, Quaternion.identity);
+        var holder = new GameObject("BountySpawn");
+        holder.SetActive(false);
+        var go = Object.Instantiate(def.gruntPrefab, at, Quaternion.identity, holder.transform);
+        go.name = data.name;
+        if (go.TryGetComponent(out Enemy e)) e.data = data;
+        go.transform.SetParent(null, true);
+        Object.Destroy(holder);
+        return go;
+    }
+
     /// <summary>화면 끝(번갈아 양쪽)의 땅 위에 잡몹을 스폰한다.</summary>
     void Spawn()
     {
@@ -89,7 +108,7 @@ public class BountyDebuff : Debuff
             float x = cam.transform.position.x + side * (halfW - 0.8f);
             var hit = Physics2D.Raycast(new Vector2(x, cam.transform.position.y + cam.orthographicSize), Vector2.down, cam.orthographicSize * 2f, P.groundMask);
             if (!hit.collider || hit.collider.usedByEffector) continue;
-            var go = Object.Instantiate(def.gruntPrefab, hit.point + Vector2.up * 0.6f, Quaternion.identity);
+            var go = SpawnGrunt(hit.point + Vector2.up * 0.6f);
             spawned.Add(go);
             Effects.Flash(hit.point + Vector2.up * 0.6f, new Vector2(0.8f, 1.4f), def.markColor, 0.15f);
             side = -side;

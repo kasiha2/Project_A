@@ -14,6 +14,9 @@ public class DebuffManager : PlayerAbility
 {
     [Tooltip("이동 제약 디버프가 이만큼 겹치면 봉인")]
     public int movementSealCount = 3;
+    [Tooltip("같은 종류의 두 번째부터는 이동 제약을 이만큼으로 센다 (족쇄만으로 이동 봉인되려면 1 + 0.5×4 = 5개). " +
+             "'종류와 상관없이 5개'는 겹친 것도 하나씩 센다 (2026-11-24 사용자 결정, 수치 초안)")]
+    [Range(0f, 1f)] public float sameTypeWeight = 0.5f;
     [Tooltip("종류와 상관없이 이만큼 붙으면 봉인")]
     public int totalSealCount = 5;
     [Tooltip("봉인 연출 뒤 이 시간이 지나면 지금 필드를 처음부터 다시 시작한다")]
@@ -137,6 +140,7 @@ public class DebuffManager : PlayerAbility
     public void NotifyParryShockwave() => Dispatch(d => d.OnParryShockwave());
     public void NotifyAxeDashImpact() => Dispatch(d => d.OnAxeDashImpact());
     public void NotifyMeleeSwing(Vector2 center, Vector2 size, float angle) => Dispatch(d => d.OnMeleeSwing(center, size, angle));
+    public void NotifyChargedSlam(float level) => Dispatch(d => d.OnChargedSlam(level));
 
     void Dispatch(System.Action<Debuff> call)
     {
@@ -146,10 +150,12 @@ public class DebuffManager : PlayerAbility
     }
 
     // ── 봉인 판정 ──
+    readonly System.Collections.Generic.HashSet<DebuffDef> countedDefs = new();
     void Evaluate()
     {
         bool feet = false, torso = false, back = false;
-        int movement = 0;
+        float movement = 0f;
+        countedDefs.Clear();
         foreach (var d in active)
         {
             switch (d.Def.part)
@@ -158,10 +164,10 @@ public class DebuffManager : PlayerAbility
                 case BodyPart.Torso: torso = true; break;
                 case BodyPart.Back: back = true; break;
             }
-            if (d.Def.restrictsMovement) movement++;
+            if (d.Def.restrictsMovement) movement += countedDefs.Add(d.Def) ? 1f : sameTypeWeight; // 같은 종류는 두 번째부터 덜 센다
         }
         int wholeBodyLeft = 3 - ((feet ? 1 : 0) + (torso ? 1 : 0) + (back ? 1 : 0));
-        int movementLeft = movementSealCount - movement;
+        int movementLeft = Mathf.CeilToInt(movementSealCount - movement - 0.001f);
         int totalLeft = totalSealCount - active.Count;
         StepsToSeal = Mathf.Max(0, Mathf.Min(wholeBodyLeft, Mathf.Min(movementLeft, totalLeft)));
         if (Sealed || StepsToSeal > 0) return;

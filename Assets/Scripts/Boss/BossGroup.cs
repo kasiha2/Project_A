@@ -9,6 +9,15 @@ using UnityEngine;
 public class BossGroup : MonoBehaviour
 {
     public BossBase[] bosses = new BossBase[0];
+
+    /// <summary>아레나의 발판: 수장들이 뛰어올라 위아래로 흩어진다 (가운데 x, 윗면 y, 반너비).</summary>
+    [System.Serializable]
+    public struct Platform
+    {
+        public float x, top, halfWidth;
+        public Platform(float x, float top, float halfWidth) { this.x = x; this.top = top; this.halfWidth = halfWidth; }
+    }
+    public Platform[] platforms = new Platform[0];
     [Tooltip("셋이 모두 살아 있을 때 동시에 패턴을 쓰는 수")]
     public int maxActingFull = 1;
     [Tooltip("한 명이라도 쓰러진 뒤 동시에 패턴을 쓰는 수")]

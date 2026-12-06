@@ -75,8 +75,12 @@ public class PlayerController : MonoBehaviour
         Debuffs = GetComponent<DebuffManager>();
         Rb = GetComponent<Rigidbody2D>();
         Col = GetComponent<Collider2D>();
+        // 스프라이트 외형: 씬을 다시 만들지 않아도 붙는다 (HeroSprites 에셋이 없으면 스스로 꺼진다)
+        if (!GetComponent<PlayerSpriteView>()) gameObject.AddComponent<PlayerSpriteView>();
         respawnPoint = transform.position;
     }
+
+    void Start() => PlayerProgress.ApplyUpgrades(this); // 헌금함에서 받은 강화
 
     void OnDestroy()
     {
@@ -114,6 +118,7 @@ public class PlayerController : MonoBehaviour
         Motor.BeginStep(dt);
         Shield.Tick(dt);
         Charge.TrackRelease();
+        if (Input.UseItemPressed && State != PlayerState.Sealed) PlayerProgress.UseCharm(this); // G: 정화 부적
 
         switch (State)
         {
@@ -151,12 +156,19 @@ public class PlayerController : MonoBehaviour
         if (Input.SwitchPressed && m.Allows(PlayerAction.ShieldSwitch)) { Shield.StartSwitch(); return; }
         if (Input.SlamPressed && !Grounded && m.Allows(PlayerAction.Slam)) { Slam.Begin(); return; }
         if (Input.AttackBuffered && m.Allows(PlayerAction.Attack)) { Melee.StartAttack(0); return; }
+        if (Input.RecallPressed && axe.State != AxeState.Held && !Interactable.TryInteractNear(this))
+        {
+            axe.Recall(); // F: 날아가는 중, 벽, 바닥, 방패에 박힌 도끼 모두 한 번에 돌아온다
+            return;
+        }
+        if (Input.RecallPressed && Interactable.TryInteractNear(this)) return;
         if (Input.ThrowPressed && m.Allows(PlayerAction.Throw))
         {
             if (axe.State == AxeState.Held) AxeSkills.StartThrow();
             else axe.Recall();
             return;
         }
+        if (m.Allows(PlayerAction.AxeSkill) && axe.StuckInShield && Input.DashPressed) { AxeSkills.StartDash(); return; }
         if (m.Allows(PlayerAction.AxeSkill) && axe.IsStuckInWall)
         {
             // E(발판 서기)는 사슬에 관절이 있으면 쓸 수 없다 (Q로 관절까지 날아가야 한다).
@@ -179,6 +191,7 @@ public class PlayerController : MonoBehaviour
         bool denied = (Input.SwitchPressed && m.Blocks(PlayerAction.ShieldSwitch))
             || (Input.ThrowPressed && m.Blocks(PlayerAction.Throw))
             || ((Input.PullPressed || Input.DashPressed) && axe.IsStuckInWall && m.Blocks(PlayerAction.AxeSkill))
+            || (Input.DashPressed && axe.StuckInShield && m.Blocks(PlayerAction.AxeSkill))
             || (Input.SlamPressed && !Grounded && m.Blocks(PlayerAction.Slam))
             || (chargePressed && Grounded && m.Blocks(PlayerAction.Charge));
         if (denied) View.Denied();

@@ -284,11 +284,13 @@ MonoBehaviour:
   range: 1.8
   meleeReach: 2.1
   telegraphTime: 0.55
+  strikeDelay: 0.2
   cooldown: 1.4
   verticalRange: 1.6
   projectileSpeed: 9
   reflectedDamage: 3
   projectileColor: {r: 0.95, g: 0.45, b: 0.95, a: 1}
+  projectileArt: 
   payload: {fileID: 0}
   rangeOverride: -1
 --- !u!114 &5880067934643938398

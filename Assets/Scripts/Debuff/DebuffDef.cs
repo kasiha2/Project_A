@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>디버프가 붙는 몸의 부위. 부위마다 디버프 하나: 보는 순간 무엇이 붙었는지 알 수 있게.</summary>
-public enum BodyPart { Feet, Torso, Back, Head, Sight, Gear }
+public enum BodyPart { Feet, Torso, Back, Head, Sight, Gear, Waist, Weapon }
 
 /// <summary>
 /// 디버프 정의 (수치 데이터, ScriptableObject). 종류마다 이 클래스를 상속해 수치를 두고, Create로 실행 객체를 만든다.

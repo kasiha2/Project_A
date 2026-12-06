@@ -6,16 +6,18 @@ public class LootBundle : MonoBehaviour
     LootDebuff loot;
     SpriteRenderer sr;
     float t;
+    bool art;
 
     public static LootBundle Drop(Vector2 at, LootDebuff loot, LayerMask groundMask)
     {
         var hit = Physics2D.Raycast(at + Vector2.up * 0.5f, Vector2.down, 6f, groundMask);
         Vector2 pos = hit.collider ? hit.point + Vector2.up * 0.3f : at;
-        var sr = Effects.Quad(pos, new Vector2(0.55f, 0.5f), new Color(0.6f, 0.45f, 0.25f), 9);
+        var sr = PropArt.Spawn("bundle", pos, new Vector2(0.55f, 0.5f), new Color(0.6f, 0.45f, 0.25f), 9);
         sr.name = "LootBundle";
         var b = sr.gameObject.AddComponent<LootBundle>();
         b.loot = loot;
         b.sr = sr;
+        b.art = PropArt.Get("bundle");
         Effects.Flash(pos, new Vector2(0.9f, 0.9f), new Color(1f, 0.85f, 0.3f), 0.2f, 45f);
         return b;
     }
@@ -24,7 +26,9 @@ public class LootBundle : MonoBehaviour
     {
         t += Time.deltaTime;
         // 반짝이며 주워 가라고 알린다
-        sr.color = Color.Lerp(new Color(0.6f, 0.45f, 0.25f), new Color(1f, 0.85f, 0.4f), 0.5f + 0.5f * Mathf.Sin(t * 6f));
+        float k = 0.5f + 0.5f * Mathf.Sin(t * 6f);
+        sr.color = art ? Color.Lerp(Color.white, new Color(1f, 0.92f, 0.55f), k) // 보따리 그림 (17)
+                       : Color.Lerp(new Color(0.6f, 0.45f, 0.25f), new Color(1f, 0.85f, 0.4f), k);
         var p = PlayerController.Current;
         if (loot == null || loot.Removed) { Destroy(gameObject); return; }
         if (!p) return;

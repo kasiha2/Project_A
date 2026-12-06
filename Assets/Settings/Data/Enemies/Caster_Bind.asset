@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Caster_Bind
   m_EditorClassIdentifier: Anathema::EnemyData
   grade: 2
-  size: {x: 0.75, y: 1.45}
+  size: {x: 0.75, y: 1.6}
   color: {r: 0.71999997, g: 0.29, b: 0.67200005, a: 1}
   maxHp: 6
   respawns: 1

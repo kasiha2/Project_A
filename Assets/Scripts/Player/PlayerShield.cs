@@ -17,7 +17,7 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
     [Tooltip("등 ↔ 손 전환 동작 시간 (이 동안 무방비, 패링만 반응)")]
     public float shieldSwitchTime = 0.4f;
     [Tooltip("우클릭을 누른 순간부터 이 시간 안에 맞으면 패링")]
-    public float parryWindow = 0.18f;
+    public float parryWindow = 0.3f; // 2026-12-01: 0.18 → 0.3 (번쩍임 0.2초 뒤에 판정이 와서, 번쩍임에 맞춰 누르면 창이 먼저 닫혔다)
     [Tooltip("패링 판정을 놓친 뒤 다시 패링할 수 있을 때까지 (연타 방지)")]
     public float parryFailCooldown = 0.25f;
     [Tooltip("가드 중 이동 속도 비율")]
@@ -126,7 +126,13 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
         float dx = atk.origin.x - center.x;
         bool fromFront = Mathf.Abs(dx) < 0.1f || (int)Mathf.Sign(dx) == Facing;
 
-        // 패링: 손에 들었거나 전환 중, 정면
+        // 패링: 손에 들었거나 전환 중. 마우스 조준이라 몸이 마우스 쪽을 보고 있어 바로 붙은 적이 등 뒤로 잡히곤 했다:
+        // 패링 판정 중에는 어느 쪽에서 오든 그쪽으로 몸을 돌려 받아친다 (2026-12-01, 가드는 그대로 정면만)
+        if (ParryActive && !fromFront)
+        {
+            P.SetFacing(dx > 0f ? 1 : -1);
+            fromFront = true;
+        }
         if (ParryActive && fromFront)
         {
             parrySucceeded = true;
@@ -177,6 +183,7 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
         for (int i = 0; i < n; i++)
             if (Phys.Overlaps[i].TryGetComponent(out Enemy e) && e.Alive) e.Stun(parryStunTime);
         Effects.CircleWave(center, parryShockwaveRadius, new Color(1f, 0.95f, 0.75f, 0.9f));
+        EnemyAttacker.ResetNear(center, parryShockwaveRadius + 1.5f); // 뭉친 적: 주변 근접 적의 공격 시도도 처음으로
         parrySlashTimer = parrySlashReadyTime;
         P.Debuffs.NotifyParryShockwave(); // 현상금 표식을 날려 버린다
         CameraRig.HitStop(0.1f);

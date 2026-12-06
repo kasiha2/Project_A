@@ -24,6 +24,7 @@ public class PlayerSlam : PlayerAbility
     public float slamUnderfootShove = 10f;
 
     bool landed;
+    float fallTime; // 내려찍기를 시작한 뒤 아직 착지하지 못한 시간
     bool struckEnemy; // 내려찍기가 땅보다 먼저 적에게 닿아 충격파를 터뜨렸다
     readonly HashSet<Component> hitSet = new();
 
@@ -33,6 +34,7 @@ public class PlayerSlam : PlayerAbility
         P.SetState(PlayerState.Slam);
         landed = false;
         struckEnemy = false;
+        fallTime = 0f;
         rb.linearVelocity = new Vector2(0f, -slamSpeed);
     }
 
@@ -50,6 +52,15 @@ public class PlayerSlam : PlayerAbility
                 ShoveUnderfoot(slamUnderfootShove, 0.4f);
                 struckEnemy = true;
             }
+            fallTime += dt;
+            if (struckEnemy)
+            {
+                // 적 위에서 터뜨린 뒤에도 그 적이 비켜나지 못하면(벽, 다른 적, 수장처럼 덜 밀리는 적) 그 위에 계속 얹혀 갇힌다:
+                // 매번 다시 옆으로 쳐내고, 더 내려가지 못한 채 잠깐 지나면 착지한 것으로 보고 끝낸다 (그 뒤는 StepOffEnemies가 내려선다)
+                if (EnemiesUnderFeet() > 0) ShoveUnderfoot(slamUnderfootShove, 0.4f);
+                if (fallTime > 0.2f && rb.linearVelocity.y > -1f) { landed = true; StateTime = 0f; return; }
+            }
+            if (fallTime > 3f) { landed = true; StateTime = 0f; return; } // 무엇에 걸려도 내려찍기에 영영 갇히지 않게
             rb.linearVelocity = new Vector2(0f, Mathf.Min(rb.linearVelocity.y, -slamSpeed));
             return;
         }

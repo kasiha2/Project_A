@@ -57,6 +57,8 @@ public class PlayerMelee : PlayerAbility
     /// <summary>공격이 나간 뒤 끝날 때까지 시간 (active + recovery).</summary>
     public float StrikeSpan => cur != null ? cur.active + cur.recovery : 0f;
     /// <summary>강한 일격 (3타, 패링 베기, 차지 공격): 자세를 더 크게 잡는다.</summary>
+    /// <summary>지금 콤보 몇 번째 타격인가 (0부터).</summary>
+    public int ComboIndex => comboIndex;
     public bool HeavyStrike => isParrySlash || isCharged || (cur != null && comboIndex >= 2);
     /// <summary>휘두르는 모양 (가로 / 내리찍기).</summary>
     public AttackStyle Style => cur != null ? cur.style : AttackStyle.Horizontal;
@@ -125,7 +127,7 @@ public class PlayerMelee : PlayerAbility
 
     public void Tick(float dt)
     {
-        StateTime += dt;
+        StateTime += dt * P.Modifiers.AttackSpeedScale; // 서리: 언 도끼는 느리다
         heldSinceStart &= In.AttackHeld;
 
         if (Motor.Grounded)
@@ -232,7 +234,7 @@ public class PlayerMelee : PlayerAbility
         {
             // 패링 베기: 가늘고 긴 섬광 + 잔상
             Effects.Flash(center, new Vector2(boxSize.x, 0.12f), Color.white, 0.14f, angle);
-            Effects.Flash(center, boxSize, new Color(1f, 0.95f, 0.8f, 0.5f), 0.1f, angle);
+            Effects.Hitbox(center, boxSize, new Color(1f, 0.95f, 0.8f, 0.5f), 0.1f, angle);
         }
         else if (isAxe)
         {
@@ -247,13 +249,18 @@ public class PlayerMelee : PlayerAbility
                 Effects.Slash(pivot, dir, radius, 150f, 0.55f, slashColor, 0.16f);
             else
                 Effects.Slash(pivot, dir, radius, 70f, 0.3f, slashColor, 0.1f);
-            Effects.Flash(center, boxSize, new Color(1f, 0.9f, 0.6f, 0.18f), 0.06f, angle);
+            Effects.Hitbox(center, boxSize, new Color(1f, 0.9f, 0.6f, 0.18f), 0.06f, angle);
         }
         else
-            // 방패 강타, 주먹: 베는 자국 없이 둔탁한 면
-            Effects.Flash(center, boxSize, new Color(0.6f, 0.8f, 1f, 0.45f), 0.08f, angle);
+        {
+            // 방패 강타, 주먹: 짧고 두꺼운 둔탁한 자국 (판정 상자는 개발용으로만)
+            Vector2 pivot = (Vector2)transform.position + new Vector2(0f, boxOffset.y);
+            Effects.Slash(pivot, dir, boxOffset.x + boxSize.x * 0.2f, 50f, 0.4f, new Color(0.8f, 0.88f, 1f, 0.8f), 0.08f);
+            Effects.Hitbox(center, boxSize, new Color(0.6f, 0.8f, 1f, 0.45f), 0.08f, angle);
+        }
 
         P.Debuffs.NotifyMeleeSwing(center, boxSize, angle); // 족쇄 사슬 끊기
+        if (isCharged) P.Debuffs.NotifyChargedSlam(chargeLevel); // 서리 깨기
 
         bool any = false;
         hitSet.Clear();
@@ -270,6 +277,7 @@ public class PlayerMelee : PlayerAbility
                 point = center,
                 power = isCharged ? chargeLevel : 0f,
                 splitsShield = a.splitsShield,
+                charged = isCharged,
             });
             if (!(target is Breakable)) any = true;
         }

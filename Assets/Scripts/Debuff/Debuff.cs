@@ -40,9 +40,12 @@ public abstract class Debuff : IPlayerModifier
     public virtual void OnAxeDashImpact() { }
     public virtual void OnAttackPressed() { }
     public virtual void OnMeleeSwing(Vector2 center, Vector2 size, float angle) { }
+    /// <summary>차지 공격(내리찍기)이 나갔다. level = 모은 정도 (0~1).</summary>
+    public virtual void OnChargedSlam(float level) { }
 
     // ── IPlayerModifier ──
     public virtual bool Blocks(PlayerAction action) => false;
     public virtual float MoveSpeedScale => 1f;
     public virtual float JumpScale => 1f;
+    public virtual float AttackSpeedScale => 1f;
 }

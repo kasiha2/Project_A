@@ -13,6 +13,8 @@ public class EnemyHealth : MonoBehaviour
 
     /// <summary>쓰러진 순간 (몸이 사라질 때).</summary>
     public event System.Action Died;
+    /// <summary>어느 적이든 쓰러졌다 (금화 떨어뜨리기). crushed: 압사.</summary>
+    public static event System.Action<Enemy, bool> AnyDied;
 
     Enemy self;
     Vector3 spawnPos;
@@ -80,6 +82,7 @@ public class EnemyHealth : MonoBehaviour
         }
 
         alive = false;
+        AnyDied?.Invoke(self, crushed);
         view.SetVisible(false);
         self.Motor.Deactivate();
         Died?.Invoke();

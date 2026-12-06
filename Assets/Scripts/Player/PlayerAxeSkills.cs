@@ -9,6 +9,8 @@ using UnityEngine;
 ///   벽: 부서지지 않으면 휘말린 적 압사 + 몸이 박힘, 부서지면 벽에 몰린 적과 함께 부수고 관성으로 밀려 나간다.
 ///   관절이 지형의 위쪽 모서리면 가장자리를 잡고 올라간다.
 /// 두 기술 모두 짧게 사슬을 움켜쥐고 몸을 젖히는 예비 동작 뒤에 순간적으로 당긴다.
+/// - Q로 방패에 박힌 도끼 쪽으로 돌진: 방패가 가벽처럼 사이의 적을 압사시키고 부서진다. 방패병은 최대 체력의 절반을 잃고 살아남아
+///   크게 밀려나며 휘청인다. 주인공은 방패 앞에서 멈춘다 (ShieldImpact). 수치는 초안.
 /// </summary>
 public class PlayerAxeSkills : PlayerAbility
 {
@@ -36,11 +38,19 @@ public class PlayerAxeSkills : PlayerAbility
     public float breakThroughSlideTime = 0.45f;
     public float breakThroughDecel = 10f;
 
+    [Header("방패로 돌진 (Q)")]
+    [Tooltip("방패가 부서질 때 방패병이 잃는 체력 (최대 체력 배율). 죽지는 않는다")]
+    [Range(0, 1)] public float shieldBreakDamageRatio = 0.5f;
+    [Tooltip("방패가 부서질 때 방패병이 밀려나는 속도 (돌진 방향, 위)")]
+    public Vector2 shieldBreakKnock = new(9f, 4f);
+    public float shieldBreakStun = 1f;
+
     Axe axe;
     bool thrown, yanked;
     Vector2 pullTarget;
     float pullFlightTime;
-    bool dashToJoint, dashLedge;
+    bool dashToJoint, dashLedge, dashToShield;
+    Enemy dashShield;
     Vector2 dashTarget, dashNormal, dashJoint;
     int ledgeInward;
     Vector2 ledgeTop;
@@ -168,6 +178,8 @@ public class PlayerAxeSkills : PlayerAbility
         Vector2 centerOffset = (Vector2)b.center - (Vector2)transform.position;
         dashToJoint = axe.JointCount > 0;
         dashLedge = false;
+        dashToShield = !dashToJoint && axe.StuckInShield;
+        dashShield = dashToShield ? axe.StuckEnemy : null;
 
         if (dashToJoint)
         {
@@ -197,6 +209,10 @@ public class PlayerAxeSkills : PlayerAbility
                 dashTarget = centerTarget - centerOffset;
             }
         }
+        else if (dashToShield)
+        {
+            dashTarget = ShieldDashTarget();
+        }
         else
         {
             dashNormal = axe.StuckNormal;
@@ -225,6 +241,13 @@ public class PlayerAxeSkills : PlayerAbility
             YankKick(dashTarget - (Vector2)transform.position);
         }
 
+        // 방패는 움직인다: 도착 지점을 매번 다시 잡는다
+        if (dashToShield)
+        {
+            if (!axe.StuckInShield || axe.StuckEnemy != dashShield) { EndShieldDash(); return; }
+            dashTarget = ShieldDashTarget();
+        }
+
         // 당긴 순간이 가장 빠르고, 점점 기본 속도로 (튕겨 나가는 느낌)
         float t = StateTime - yankWindup;
         float speed = axeDashSpeed * Mathf.Lerp(yankBoost, 1f, Mathf.Clamp01(t / yankBoostTime));
@@ -235,12 +258,67 @@ public class PlayerAxeSkills : PlayerAbility
         {
             if (arrived) rb.position = dashTarget;
             if (dashToJoint) ArriveAtJoint(speed);
+            else if (dashToShield) { if (axe.StuckInShield) ShieldImpact(); else EndShieldDash(); }
             else WallImpact(); // 벽에 정확히 붙인 채로 충돌 처리
             return;
         }
         Vector2 dir = to.normalized;
         rb.linearVelocity = dir * speed;
         P.Plow.Step(dir, speed);
+    }
+
+    /// <summary>방패 앞면에 몸이 붙는 자리 (몸 중심이 방패 높이).</summary>
+    Vector2 ShieldDashTarget()
+    {
+        Bounds b = col.bounds;
+        Vector2 centerOffset = (Vector2)b.center - (Vector2)transform.position;
+        dashNormal = axe.StuckNormal;
+        Vector2 face = dashShield.Shield.FacePoint;
+        Vector2 centerTarget = new(face.x + dashNormal.x * (b.extents.x + 0.02f), face.y);
+        return centerTarget - centerOffset;
+    }
+
+    /// <summary>
+    /// 방패에 부딪힘: 방패가 가벽처럼 사이의 적을 한꺼번에 압사시키고 부서진다.
+    /// 방패병은 최대 체력의 절반을 잃고(죽지 않는다) 크게 밀려나며 휘청인다. 주인공은 그 자리에서 멈춘다. 도끼는 손으로.
+    /// </summary>
+    void ShieldImpact()
+    {
+        var e = dashShield;
+        int dirX = e.transform.position.x >= transform.position.x ? 1 : -1;
+        Vector2 point = e.Shield.FacePoint;
+
+        e.plowImmuneUntil = Time.time + 0.3f; // 방패병은 압사하지 않는다 (사이의 적만)
+        var plow = P.Plow;
+        plow.GatherAtImpact(dirX);
+        plow.CrushCarried(dirX, false);
+
+        e.Shield.Clang(point, 2f);
+        e.Shield.SplitBy(dirX);
+        int dmg = Mathf.Max(1, Mathf.CeilToInt(e.Health.maxHp * shieldBreakDamageRatio));
+        e.Damage(dmg, true);
+        e.Motor.Knock(new Vector2(dirX * shieldBreakKnock.x, shieldBreakKnock.y), shieldBreakStun);
+        e.Stun(shieldBreakStun);
+        e.View.Flash(new Vector2(dirX, 0f));
+
+        Effects.Flash(point, new Vector2(0.35f, 3f), new Color(1f, 0.95f, 0.8f, 0.8f), 0.12f);
+        Effects.Debris(e.Col.bounds, e.Shield.shieldColor, 14, new Vector2(dirX * 6f, 4f), 1.3f);
+        CameraRig.HitStop(0.12f);
+        CameraRig.Shake(0.45f, 0.3f);
+        CameraRig.ScreenFlash(0.5f);
+
+        axe.Catch();
+        EndShieldDash();
+    }
+
+    void EndShieldDash()
+    {
+        rb.gravityScale = Motor.DefaultGravity;
+        rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y)); // 방패 앞에서 쿵 하고 멈춘다
+        Motor.ResetAirTracking();
+        dashToShield = false;
+        dashShield = null;
+        P.SetState(PlayerState.Idle);
     }
 
     /// <summary>사슬 관절에 도착: 그 관절은 풀리고, 위쪽 모서리면 가장자리를 잡고 올라간다.</summary>

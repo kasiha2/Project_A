@@ -34,6 +34,12 @@ public class SealCircleView : MonoBehaviour
             runes[i].name = "Rune";
             runes[i].transform.SetParent(transform, false);
             runes[i].transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            if (PropArt.Apply(runes[i], i % 2 == 0 ? "fx_rune" : "fx_rune2")) // 봉인 문양 그림 (21)
+            {
+                runes[i].transform.localRotation = Quaternion.identity;
+                runes[i].transform.localScale = Vector3.one * 0.8f;
+                runes[i].color = color;
+            }
         }
         pillar = Effects.Quad(Vector2.zero, new Vector2(radiusX * 1.6f, 3.2f), color, BackOrder - 1);
         pillar.name = "SealPillar";

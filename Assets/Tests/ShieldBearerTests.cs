@@ -191,12 +191,83 @@ public class ShieldBearerTests : GameplayTestBase
         yield return TeleportAndSettle(new Vector2(1235f, 0f), 0.3f); // 끝 벽까지 사슬 길이(16) 안
         var bearer = Bearer(1235f, 1245f);
         Freeze(bearer);
+        // 도끼를 끝 벽에 박는 동안은 방패병을 길에서 치워 둔다 (정면 방패에 맞으면 방패에 박힌다)
+        Place(bearer, new Vector2(1228f, 0.73f));
         float handY = player.hand.position.y;
         yield return ThrowUntilStuck(() => new Vector2(1252f, handY));
-        Assert.IsTrue(bearer.Shield.Intact, "던진 도끼는 방패에 막힌다 (가르지 못한다)");
+        Assert.IsTrue(axe.IsStuckInWall, "도끼가 끝 벽에 박혀야 한다");
+        Place(bearer, new Vector2(1240f, 0.73f));
+        bearer.FacingX = -1;
+        yield return Hold(0.1f, Input());
+        var watch = new DeathWatch(new[] { bearer });
         var q = Input(); q.axeDash = true;
         yield return Tap(q);
-        yield return Hold(1.0f, Input());
+        yield return Hold(1.0f, Input(), watch.Tick);
         Assert.IsFalse(bearer.Shield.Intact, "Q 도끼 돌진이 방패째 들이받아 갈라야 한다");
+        Assert.AreEqual(1, watch.DeadCount, "벽에 박힌 도끼로 Q: 방패병째 벽에 압사");
     }
+
+    [UnityTest]
+    public IEnumerator ThrownAxe_SticksInFrontShield_TethersTheBearer_RecallWithF()
+    {
+        // 혼자 선 방패병(1216): 정면으로 던진 도끼는 방패에 박힌다. 방패병은 사슬에 묶여 주인공을 등지지 못하고 사슬 길이 밖으로 못 간다
+        yield return TeleportAndSettle(new Vector2(1208f, 0f), 0.3f);
+        var bearer = Bearer(1210f, 1222f);
+        Freeze(bearer);
+        int hp0 = bearer.Hp;
+        float handY = player.hand.position.y;
+        yield return ThrowUntilStuck(() => new Vector2(1225f, handY));
+        Assert.IsTrue(axe.StuckInShield, "정면에서 던진 도끼는 방패에 박힌다");
+        Assert.AreEqual(bearer, axe.StuckEnemy);
+        Assert.AreEqual(hp0, bearer.Hp, "방패에 박혔을 뿐 데미지는 없다");
+
+        float t = 0f;
+        while (t < 5f)
+        {
+            bearer.Motor.Walk(4f); // 주인공에게서 달아나려 한다
+            player.Input.Scripted = Input();
+            t += Time.deltaTime;
+            yield return null;
+        }
+        Assert.IsTrue(axe.StuckInShield, "사슬 길이 안에서는 도끼가 빠지지 않는다");
+        Assert.LessOrEqual(axe.PathLength, axe.MaxChainLength * 1.03f, "사슬 길이 밖으로 도망가지 못한다");
+        Assert.Greater(bearer.transform.position.x, 1217f, "사슬 길이 안에서는 움직인다");
+        Assert.AreEqual(-1, bearer.FacingX, "주인공을 등지지 못한다");
+
+        var f = Input(); f.recall = true;
+        yield return Tap(f);
+        yield return Hold(1.2f, Input());
+        Assert.AreEqual(AxeState.Held, axe.State, "F 한 번으로 도끼가 돌아온다");
+        Assert.IsFalse(bearer.FacingLocked, "도끼가 빠지면 사슬도 풀린다");
+    }
+
+    [UnityTest]
+    public IEnumerator AxeDash_IntoAxedShield_CrushesEnemiesBetween_BreaksShield_BearerSurvivesWithHalf()
+    {
+        // 방패에 박힌 도끼로 Q: 사이의 적은 방패를 가벽 삼아 압사, 방패는 부서지고 방패병은 최대 체력의 절반을 잃고 산다
+        yield return TeleportAndSettle(new Vector2(1207f, 0f), 0.3f);
+        var bearer = Bearer(1210f, 1222f);
+        Freeze(bearer);
+        int maxHp = bearer.Health.maxHp;
+        float handY = player.hand.position.y;
+        yield return ThrowUntilStuck(() => new Vector2(1225f, handY));
+        Assert.IsTrue(axe.StuckInShield);
+
+        var grunts = EnemiesBetween(1225f, 1233f).Take(2).ToArray();
+        Assert.AreEqual(2, grunts.Length);
+        for (int i = 0; i < grunts.Length; i++) { Freeze(grunts[i]); Place(grunts[i], new Vector2(1210f + i * 1.2f, 0.5f)); }
+        yield return Hold(0.1f, Input());
+        var watch = new DeathWatch(grunts);
+        var q = Input(); q.axeDash = true;
+        yield return Tap(q);
+        yield return Hold(1.2f, Input(), watch.Tick);
+
+        Assert.AreEqual(2, watch.DeadCount, "사이의 적은 방패를 가벽 삼아 압사한다");
+        Assert.IsTrue(bearer.Alive, "방패병은 살아남는다");
+        Assert.IsFalse(bearer.Shield.Intact, "방패는 부서진다");
+        Assert.AreEqual(maxHp - Mathf.CeilToInt(maxHp * 0.5f), bearer.Hp, "최대 체력의 절반을 잃는다");
+        Assert.AreEqual(AxeState.Held, axe.State, "도끼는 손으로 돌아온다");
+        Assert.Less(player.transform.position.x, bearer.transform.position.x, "주인공은 방패 앞에서 멈춘다");
+    }
+
 }

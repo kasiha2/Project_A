@@ -15,15 +15,27 @@ public class Projectile : MonoBehaviour
     Enemy shooter;
     int reflectedDamage;
     DebuffDef payload;
-    bool reflected, broken;
+    bool reflected, broken, pointed, art;
     SpriteRenderer sr;
+    Color debrisColor;
 
-    public static Projectile Fire(Vector2 origin, Vector2 velocity, Enemy shooter, int reflectedDamage, DebuffDef payload = null, Color? color = null)
+    /// <param name="artName">소품 그림 이름 (arrow, harpoon, poison_vial, smoke_bomb, coin). 비우면 예전 색 사각형(마법 구체 등).</param>
+    public static Projectile Fire(Vector2 origin, Vector2 velocity, Enemy shooter, int reflectedDamage, DebuffDef payload = null, Color? color = null, string artName = null)
     {
-        var sr = Effects.Quad(origin, new Vector2(0.36f, 0.36f), color ?? new Color(0.95f, 0.45f, 0.95f), 11);
+        Color c = color ?? new Color(0.95f, 0.45f, 0.95f);
+        if (string.IsNullOrEmpty(artName)) artName = "fx_rune"; // 마법 구체: 도는 봉인 문양 (21)
+        var sr = PropArt.Spawn(artName, origin, new Vector2(0.36f, 0.36f), c, 11);
         sr.name = "Projectile";
         var p = sr.gameObject.AddComponent<Projectile>();
         p.sr = sr;
+        p.debrisColor = c;
+        p.art = PropArt.Get(artName);
+        if (p.art) sr.color = artName.StartsWith("fx_rune") ? Color.Lerp(Color.white, c, 0.7f) : Color.Lerp(Color.white, c, 0.35f); // 디버프가 실린 화살·약병은 그 색으로 물든다
+        // 어두운 배경에서도 보이게 밝은 테두리 (2026-12-01 피드백: 화살이 묻힌다)
+        if (p.art) PropArt.Outline(sr, new Color(Mathf.Lerp(c.r, 1f, 0.55f), Mathf.Lerp(c.g, 1f, 0.55f), Mathf.Lerp(c.b, 1f, 0.55f), 0.95f));
+        // 화살과 작살은 날아가는 쪽을 향하고, 나머지(약병, 연막탄, 동전, 마법 구체)는 돌며 날아간다
+        p.pointed = p.art && artName is "arrow" or "harpoon";
+        if (p.pointed) sr.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg);
         p.velocity = velocity;
         p.shooter = shooter;
         p.reflectedDamage = reflectedDamage;
@@ -54,7 +66,8 @@ public class Projectile : MonoBehaviour
         }
         pos += step;
         transform.position = pos;
-        transform.Rotate(0f, 0f, 720f * dt);
+        if (pointed) transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg);
+        else transform.Rotate(0f, 0f, (art ? 540f : 720f) * dt);
 
         if (!reflected)
         {
@@ -93,6 +106,7 @@ public class Projectile : MonoBehaviour
         velocity = dir * speed;
         life = 3f;
         sr.color = new Color(1f, 0.95f, 0.6f);
+        debrisColor = sr.color;
     }
 
     /// <summary>가드에 막히거나 벽에 부딪혀 사라진다.</summary>
@@ -100,7 +114,7 @@ public class Projectile : MonoBehaviour
     {
         if (broken) return;
         broken = true;
-        Effects.Debris(new Bounds(transform.position, Vector3.one * 0.3f), sr.color, 6, Vector2.zero, 0.6f);
+        Effects.Debris(new Bounds(transform.position, Vector3.one * 0.3f), debrisColor, 6, Vector2.zero, 0.6f);
         Destroy(gameObject);
     }
 }

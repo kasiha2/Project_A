@@ -136,7 +136,7 @@ public static class SceneKit
     public class EnemySet
     {
         public EnemyData dummy, melee, ranged, grunt, bountyGrunt, thief, shieldBearer;
-        public EnemyData casterShackle, casterBind, casterWeight, casterBounty, casterSmoke;
+        public EnemyData casterShackle, casterBind, casterWeight, casterBounty, casterSmoke, casterHarpoon, casterFrost;
     }
 
     public static EnemySet E;
@@ -191,6 +191,8 @@ public static class SceneKit
             casterWeight = CasterData("Caster_Weight", d.weight, new Color(0.55f, 0.5f, 0.45f)),
             casterBounty = CasterData("Caster_Bounty", d.bounty, new Color(0.95f, 0.4f, 0.1f)),
             casterSmoke = CasterData("Caster_Smoke", d.blind, new Color(0.25f, 0.25f, 0.28f)),
+            casterHarpoon = CasterData("Caster_Harpoon", d.harpoon, new Color(0.55f, 0.4f, 0.25f)),
+            casterFrost = CasterData("Caster_Frost", d.frost, new Color(0.7f, 0.88f, 1f)),
         };
 
         static void ConfigureGrunt(EnemyData x, bool respawns)
@@ -212,6 +214,7 @@ public static class SceneKit
             x.kind = EnemyAttacker.Kind.Ranged;
             x.range = 7f; x.verticalRange = 4f; x.telegraphTime = 0.8f; x.cooldown = 3.5f;
             x.projectileSpeed = 8f; x.projectileColor = c;
+            x.projectileArt = name.Contains("Smoke") ? "smoke_bomb" : name.Contains("Harpoon") ? "harpoon" : ""; // 연막탄, 작살 그림 (나머지는 마법 구체)
             x.payload = payload;
             x.detectRange = 7f;
         });
@@ -241,18 +244,22 @@ public static class SceneKit
         public BountyDef bounty;
         public BlindDef blind;
         public LootDef loot;
+        public HarpoonDef harpoon;
+        public FrostDef frost;
     }
 
     public static FieldData LoadData()
     {
         var d = new FieldData
         {
-            shackle = EnsureDebuff<ShackleDef>("Shackle", x => { x.displayName = "족쇄"; x.part = BodyPart.Feet; x.restrictsMovement = true; x.maxStacks = 3; }),
+            shackle = EnsureDebuff<ShackleDef>("Shackle", x => { x.displayName = "족쇄"; x.part = BodyPart.Feet; x.restrictsMovement = true; x.maxStacks = 5; }), // 족쇄만으로는 5개에서 봉인
             bind = EnsureDebuff<BindDef>("Bind", x => { x.displayName = "무장 봉쇄"; x.part = BodyPart.Torso; }),
             weight = EnsureDebuff<WeightDef>("Weight", x => { x.displayName = "중압"; x.part = BodyPart.Back; x.restrictsMovement = true; }),
             bounty = EnsureDebuff<BountyDef>("Bounty", x => { x.displayName = "현상금 표식"; x.part = BodyPart.Head; }),
             blind = EnsureDebuff<BlindDef>("Blind", x => { x.displayName = "실명"; x.part = BodyPart.Sight; }),
             loot = EnsureDebuff<LootDef>("Loot", x => { x.displayName = "약탈"; x.part = BodyPart.Gear; x.maxStacks = 2; }),
+            harpoon = EnsureDebuff<HarpoonDef>("Harpoon", x => { x.displayName = "작살"; x.part = BodyPart.Waist; x.restrictsMovement = true; }),
+            frost = EnsureDebuff<FrostDef>("Frost", x => { x.displayName = "서리"; x.part = BodyPart.Weapon; }),
         };
         LoadEnemies(d);
         d.bounty.gruntPrefab = EnsureGruntPrefab();

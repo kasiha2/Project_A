@@ -14,6 +14,8 @@ public interface IPlayerModifier
     float MoveSpeedScale { get; }
     /// <summary>점프 높이 배율 (1 = 영향 없음).</summary>
     float JumpScale => 1f;
+    /// <summary>평타 동작 속도 배율 (1 = 영향 없음, 작을수록 느리다).</summary>
+    float AttackSpeedScale => 1f;
 }
 
 /// <summary>등록된 IPlayerModifier들을 모아 묻는다. 각 기능은 행동을 시작하기 전에 여기에 묻는다.</summary>
@@ -39,6 +41,16 @@ public class PlayerModifiers
         {
             float s = 1f;
             for (int i = 0; i < modifiers.Count; i++) s *= modifiers[i].JumpScale;
+            return s;
+        }
+    }
+
+    public float AttackSpeedScale
+    {
+        get
+        {
+            float s = 1f;
+            for (int i = 0; i < modifiers.Count; i++) s *= modifiers[i].AttackSpeedScale;
             return s;
         }
     }

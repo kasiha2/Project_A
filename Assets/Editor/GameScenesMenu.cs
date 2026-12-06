@@ -5,20 +5,23 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// 씬 빌드 메뉴와 빌드 설정. 빌드 순서: Title(0) → Stage1(1) → Prototype(2, 시험 필드).
+/// 씬 빌드 메뉴와 빌드 설정. 빌드 순서: Title → Stage1 → Stage2 → Stage3 → Stage4 → Prototype(시험 필드).
 /// 메뉴 Anathema > Build All Scenes 로 세 씬을 모두 다시 만든다.
 /// </summary>
 public static class GameScenesMenu
 {
     public const string TitlePath = "Assets/Scenes/Title.unity";
     public const string Stage1Path = "Assets/Scenes/Stage1.unity";
+    public const string Stage2Path = "Assets/Scenes/Stage2.unity";
+    public const string Stage3Path = "Assets/Scenes/Stage3.unity";
+    public const string Stage4Path = "Assets/Scenes/Stage4.unity";
     public const string PrototypePath = "Assets/Scenes/Prototype.unity";
 
     /// <summary>있는 씬만 순서대로 빌드 설정에 넣는다.</summary>
     public static void RegisterBuildScenes()
     {
         var list = new List<EditorBuildSettingsScene>();
-        foreach (var p in new[] { TitlePath, Stage1Path, PrototypePath })
+        foreach (var p in new[] { TitlePath, Stage1Path, Stage2Path, Stage3Path, Stage4Path, PrototypePath })
             if (File.Exists(p)) list.Add(new EditorBuildSettingsScene(p, true));
         EditorBuildSettings.scenes = list.ToArray();
     }
@@ -30,8 +33,11 @@ public static class GameScenesMenu
         PrototypeSceneBuilder.Build();
         TitleSceneBuilder.Build();
         Stage1Builder.Build();
+        Stage2Builder.Build();
+        Stage3Builder.Build();
+        Stage4Builder.Build();
         RegisterBuildScenes();
-        Debug.Log("[Anathema] All scenes built (Title, Stage1, Prototype)");
+        Debug.Log("[Anathema] All scenes built (Title, Stage1, Stage2, Stage3, Stage4, Prototype)");
     }
 }
 

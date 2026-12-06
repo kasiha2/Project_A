@@ -14,6 +14,8 @@ public class EnemyView : MonoBehaviour
     Enemy self;
     Color baseColor;
     float flashTimer;
+    /// <summary>체력이 바닥일 때의 밝기 (도형 0.45, 그림은 너무 탁해지지 않게 더 밝게).</summary>
+    float hpDarken = 0.45f;
     Vector3 bodyBase, bodyScale;
     Quaternion bodyRot;
     [Tooltip("맞은 순간 몸이 꺾이는 각도")]
@@ -28,6 +30,9 @@ public class EnemyView : MonoBehaviour
     /// <summary>몸을 흔들거나 띄우는 오프셋 (도둑의 조롱, 떨림 등).</summary>
     [System.NonSerialized] public Vector2 bodyOffset;
 
+    // 돌진 더미 안에서 뒤엉킨 모습 (PlayerPlow가 물리 스텝마다 준다, 끊기면 서서히 바로 선다)
+    float jostleTilt, jostleLift, jostleTiltTarget, jostleLiftTarget, jostleTime = -10f;
+
     void Awake()
     {
         self = GetComponent<Enemy>();
@@ -40,6 +45,25 @@ public class EnemyView : MonoBehaviour
 
     public void Flash() => flashTimer = 0.08f;
 
+    /// <summary>돌진 더미 안에서 뒤엉켜 있는 중.</summary>
+    public bool Jostling => Time.time - jostleTime < 0.1f;
+    /// <summary>마지막으로 맞은 뒤 지난 시간 (실제 시간).</summary>
+    public float SinceHit => Time.unscaledTime - lastHitRealtime;
+
+    /// <summary>
+    /// 그리는 몸을 바꾼다 (EnemySpriteView가 도형 대신 스프라이트로). 자세 기준값과 기본색을 다시 잡는다.
+    /// 기본색은 흰색(원래 그림)에 가깝게: 체력, 예고, 스턴 색은 그 위에 섞인다.
+    /// </summary>
+    public void SetBody(SpriteRenderer sr, Color baseTint)
+    {
+        body = sr;
+        baseColor = baseTint;
+        hpDarken = 0.72f;
+        bodyBase = sr.transform.localPosition;
+        bodyScale = sr.transform.localScale;
+        bodyRot = sr.transform.localRotation;
+    }
+
     /// <summary>맞았다: 섬광 + 아픈 자세. dir은 맞은 힘의 방향 (그쪽으로 꺾인다).</summary>
     public void Flash(Vector2 dir)
     {
@@ -51,13 +75,21 @@ public class EnemyView : MonoBehaviour
 
     public void SetVisible(bool on) => body.enabled = on;
 
+    /// <summary>돌진 더미 안에서 기울고(도) 들썩인다(칸). 외형만 바뀐다 (판정은 그대로).</summary>
+    public void Jostle(float tiltDeg, float lift)
+    {
+        jostleTiltTarget = tiltDeg;
+        jostleLiftTarget = lift;
+        jostleTime = Time.time;
+    }
+
     void Update()
     {
         flashTimer -= Time.deltaTime;
         UpdatePose();
         if (flashTimer > 0f) { body.color = Color.white; return; }
         float hpRatio = Mathf.Clamp01((float)self.Hp / self.Health.maxHp);
-        Color c = Color.Lerp(baseColor * 0.45f, baseColor, hpRatio);
+        Color c = Color.Lerp(baseColor * hpDarken, baseColor, hpRatio);
         if (self.telegraph > 0f) c = Color.Lerp(c, telegraphColor, self.telegraph);
         if (self.Stunned) c = Color.Lerp(c, stunColor, 0.6f);
         body.color = c;
@@ -66,7 +98,11 @@ public class EnemyView : MonoBehaviour
     void UpdatePose()
     {
         var tr = body.transform;
-        Vector3 offset = bodyOffset;
+        if (Time.time - jostleTime > 0.1f) jostleTiltTarget = jostleLiftTarget = 0f;
+        float jk = 1f - Mathf.Exp(-18f * Time.deltaTime);
+        jostleTilt = Mathf.Lerp(jostleTilt, jostleTiltTarget, jk);
+        jostleLift = Mathf.Lerp(jostleLift, jostleLiftTarget, jk);
+        Vector3 offset = (Vector3)bodyOffset + new Vector3(0f, jostleLift, 0f);
         // 이번 히트스톱에 맞은 적만 떨린다. 날아가는 중이면 세로로도 떤다 (땅 위에서 세로로 떨면 발이 묻힌다)
         if (CameraRig.Stopping && lastHitRealtime >= CameraRig.StopStart - 0.02f)
         {
@@ -78,7 +114,7 @@ public class EnemyView : MonoBehaviour
         float k = painRecover > 0f ? Mathf.Clamp01(painTimer / painRecover) : 0f;
         k *= k;
         // 맞은 쪽으로 몸이 꺾이고(윗몸이 밀려남), 맞은 방향으로 찌그러진다
-        tr.localRotation = bodyRot * Quaternion.Euler(0f, 0f, -painDir * painTilt * k);
+        tr.localRotation = bodyRot * Quaternion.Euler(0f, 0f, -painDir * painTilt * k + jostleTilt);
         tr.localScale = new Vector3(bodyScale.x * (1f - 0.18f * k), bodyScale.y * (1f + 0.1f * k), bodyScale.z);
         tr.localPosition = bodyBase + offset + new Vector3(painDir * 0.1f * k, 0f, 0f);
     }

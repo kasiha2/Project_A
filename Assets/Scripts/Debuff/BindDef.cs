@@ -44,6 +44,18 @@ public class BindDebuff : Debuff
             sr.transform.localPosition = new Vector3(0f, 0.55f + 0.38f * i, 0f);
             sr.transform.localScale = new Vector3(1.08f, 0.12f, 1f);
             sr.transform.localRotation = Quaternion.Euler(0f, 0f, i % 2 == 0 ? 8f : -8f);
+            if (PropArt.Apply(sr, "fx_band"))
+            {
+                // 띠 그림 (21)을 몸 너비만큼 이어 붙인다. 가운데 띠에는 매듭
+                sr.drawMode = SpriteDrawMode.Tiled;
+                sr.size = new Vector2(1.15f, sr.sprite.bounds.size.y);
+                if (i == 1)
+                {
+                    var knot = PropArt.Spawn("fx_knot", Vector2.zero, Vector2.zero, Color.white, 9);
+                    knot.transform.SetParent(sr.transform, false);
+                    knot.transform.localPosition = new Vector3(0.3f, 0f, 0f);
+                }
+            }
             bands[i] = sr;
         }
     }

@@ -59,6 +59,8 @@ public class PlayerView : PlayerAbility
     public float stopJitter = 0.035f;
 
     float landTimer, landAmount, takeoffTimer, deniedTimer;
+    /// <summary>무겁게 착지해 찌그러져 있는 동안 (스프라이트 착지 자세).</summary>
+    public bool Landing => landTimer > 0f && landAmount > landSquashMax * 0.4f;
 
     [Header("Axe Form (한손 ↔ 양손, 차지로 커짐)")]
     [Tooltip("방패를 등에 메거나 빼앗겨 도끼를 양손으로 잡을 때의 도끼 크기 (한손 = 1)")]

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Melee
   m_EditorClassIdentifier: Anathema::EnemyData
   grade: 1
-  size: {x: 0.8, y: 1.6}
+  size: {x: 0.8, y: 1.45}
   color: {r: 0.75, g: 0.2, b: 0.18, a: 1}
   maxHp: 6
   respawns: 1

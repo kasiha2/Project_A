@@ -3,7 +3,9 @@ using UnityEngine;
 /// <summary>
 /// 관성 돌진 (Shift + 이동): 출발은 느리지만 가속이 붙으면 앞의 적을 휘말리게 해서 밀고 간다.
 /// - 적을 밀어도 끊기지 않는다. 2명부터 밀고 있는 수만큼 가속이 느려진다(최저 chargeMinAccelRatio).
-/// - 부서지는 벽: 속도와 상관없이 부순다. 부수는 순간 속도가 60%로 떨어지고, 계속 누르면 다시 가속, 떼면 관성으로 미끄러진다.
+/// - 부서지는 벽: chargeBreakMinSpeed(7) 이상이면 부순다. 부수는 순간 속도가 60%로 떨어지고, 계속 누르면 다시 가속, 떼면 관성으로 미끄러진다.
+///   그보다 느리면 벽이 흔들리며 금만 가고 몸은 쿵 하고 멈춘다 (도움닫기가 필요하다. 붙어 있는 가벽은 차지 공격이나 Q로 부순다).
+/// - 휘말린 적은 PlayerPlow가 몸 앞 2칸 안의 더미로 밀고 간다 (최대 10명, 넘치면 머리 위로 튕겨 넘어간다).
 /// - 부서지지 않는 벽: chargeEmbedMinSpeed 이상으로 부딪히면 휘말린 적을 압사하고 몸이 벽에 박힌다.
 /// </summary>
 public class PlayerCharge : PlayerAbility
@@ -14,6 +16,8 @@ public class PlayerCharge : PlayerAbility
     public Vector2 chargeBoxSize = new(0.6f, 1.5f);
     [Tooltip("이 속도 이상으로 부서지지 않는 벽에 부딪히면 몸이 벽에 박힌다")]
     public float chargeEmbedMinSpeed = 7f;
+    [Tooltip("부서지는 벽을 부수는 데 필요한 속도. 이보다 느리면 금만 가고 멈춘다 (초안)")]
+    public float chargeBreakMinSpeed = 7f;
     [Tooltip("관성 돌진으로 벽을 부술 때 남는 속도 비율")]
     [Range(0, 1)] public float chargeBreakSpeedRatio = 0.6f;
     [Tooltip("벽을 부순 직후 돌진 키를 뗐을 때: 이 감속으로 관성에 밀려 나간다 (보통 정지 감속 28보다 약하다)")]
@@ -86,17 +90,26 @@ public class PlayerCharge : PlayerAbility
 
         // 부서지는 벽: 속도와 상관없이 부순다.
         // 물리 충돌로 먼저 멈추지 않도록, 이번 스텝에 닿을 벽을 미리 감지해서 부딪히기 직전에 부순다.
+        // 너무 느리면(chargeBreakMinSpeed 미만) 부서지지 않고 쿵 하고 멈춘다.
         float reach = Mathf.Max(prevSpeed, speed) * dt * 1.5f + plow.contactMargin;
+        bool fast = prevSpeed >= chargeBreakMinSpeed;
         bool broke = false;
         for (int guard = 0; guard < 4; guard++)
         {
             float d = Motor.WallDistance(dir, reach, out Collider2D ahead);
-            if (!ahead || d > reach || !TryBreak(ahead, center, level)) break;
+            if (!ahead || d > reach || !IsBreakable(ahead)) break;
+            if (!fast) { Bump(ahead, center); return; }
+            if (!TryBreak(ahead, center, level)) break;
             broke = true;
         }
         int n = Phys.OverlapBox(center, frontSize, 0f, P.groundMask); // 이미 닿아 있는 경우
         for (int i = 0; i < n; i++)
-            broke |= TryBreak(Phys.Overlaps[i], center, level);
+        {
+            var c = Phys.Overlaps[i];
+            if (!IsBreakable(c)) continue;
+            if (!fast) { Bump(c, center); return; }
+            broke |= TryBreak(c, center, level);
+        }
         if (broke) speed = BreakSlowdown(prevSpeed, speed);
 
         // 부서지지 않는 벽: 충분히 빠르면 몸이 벽에 박힌다
@@ -125,7 +138,16 @@ public class PlayerCharge : PlayerAbility
         if (In.AttackBuffered && P.Modifiers.Allows(PlayerAction.Attack)) P.Melee.StartAttack(0);
     }
 
-    static bool IsBreakable(Collider2D c) => c.TryGetComponent(out Breakable br) && br.Accepts(HitType.Charge);
+    static bool IsBreakable(Collider2D c) => c && c.gameObject.activeInHierarchy && c.TryGetComponent(out Breakable br) && br.Accepts(HitType.Charge);
+
+    /// <summary>느리게 부서지는 벽에 닿음: 벽이 흔들리며 금만 가고, 몸은 쿵 하고 멈춘다. 돌진 키를 한 번 떼야 다시 돌진한다.</summary>
+    void Bump(Collider2D wall, Vector2 point)
+    {
+        if (wall.TryGetComponent(out Breakable br)) br.Bump(point);
+        rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+        P.SetState(PlayerState.Move);
+        spent = true;
+    }
 
     bool TryBreak(Collider2D c, Vector2 point, float level)
     {

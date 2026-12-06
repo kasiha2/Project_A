@@ -135,6 +135,25 @@ public class MovementCombatTests : GameplayTestBase
     }
 
     [UnityTest]
+    public IEnumerator Slam_OntoImmovableEnemy_DoesNotGetStuck()
+    {
+        // 2026-11-30 다시 갇힘: 발밑 적이 비켜나지 못하면(벽, 다른 적, 덜 밀리는 적) 적 위에 얹힌 채 내려찍기가 끝나지 않았다.
+        // 발밑 적을 못 움직이게 묶어도 내려찍기는 곧 끝나야 한다
+        yield return TeleportAndSettle(new Vector2(105.3f, 0f), 0.3f);
+        var target = EnemiesBetween(106f, 108f)[0];
+        var body = target.GetComponent<Rigidbody2D>();
+        body.constraints = RigidbodyConstraints2D.FreezeAll;
+        player.TeleportTo(new Vector2(target.transform.position.x, 4f));
+        yield return Hold(0.1f, Input());
+        var slam = Input(); slam.slam = true;
+        yield return Tap(slam);
+        Assert.AreEqual(PlayerState.Slam, player.State);
+        yield return Hold(1.0f, Input());
+        Assert.AreNotEqual(PlayerState.Slam, player.State, "발밑 적이 꼼짝하지 않아도 내려찍기는 끝나야 한다");
+        body.constraints = RigidbodyConstraints2D.FreezeRotation;
+    }
+
+    [UnityTest]
     public IEnumerator AxeThrow_ReleaseReturnsToHand()
     {
         yield return TeleportAndSettle(new Vector2(204f, 0f), 0.4f);
@@ -145,5 +164,24 @@ public class MovementCombatTests : GameplayTestBase
         Assert.AreEqual(AxeState.Returning, axe.State, "던지기 키를 떼면 돌아온다");
         yield return Hold(1f, Input());
         Assert.AreEqual(AxeState.Held, axe.State);
+    }
+
+    [UnityTest]
+    public IEnumerator KeyBindings_RebindPersistsAndResets()
+    {
+        // 키 변경: 바꾼 키는 저장되고, 기본값으로 되돌릴 수 있다. 겹친 키는 막지 않고 알려 준다
+        yield return null;
+        KeyBindings.ResetDefaults();
+        Assert.AreEqual("F", KeyBindings.Label(GameAction.Recall), "회수 기본 키는 F");
+        KeyBindings.Set(GameAction.Recall, KeyBindings.Get(GameAction.UseItem)); // G
+        Assert.AreEqual("G", KeyBindings.Label(GameAction.Recall));
+        Assert.AreEqual(GameAction.UseItem, KeyBindings.Conflict(GameAction.Recall), "같은 키를 쓰는 행동을 알려 준다");
+        Assert.AreEqual("k:G", PlayerPrefs.GetString("Anathema.Key.Recall"), "바꾼 키는 저장된다");
+        KeyBindings.Set(GameAction.Shield, KeyBindings.Binding.Mouse(3));
+        Assert.AreEqual("마우스 뒤로", KeyBindings.Label(GameAction.Shield), "마우스 버튼으로도 바꿀 수 있다");
+        KeyBindings.ResetDefaults();
+        Assert.AreEqual("F", KeyBindings.Label(GameAction.Recall));
+        Assert.AreEqual("우클릭", KeyBindings.Label(GameAction.Shield));
+        Assert.IsFalse(KeyBindings.Conflict(GameAction.Recall).HasValue);
     }
 }

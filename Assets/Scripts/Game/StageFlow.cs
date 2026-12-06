@@ -2,7 +2,8 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// 스테이지 한 판의 흐름: 시작 표시 → 플레이 (Esc 일시정지) → 봉인되면 게임오버 / 수장을 모두 쓰러뜨리면 클리어.
+/// 스테이지 한 판의 흐름: 시작 표시 → 플레이 (Esc 일시정지) → 봉인되면 게임오버 / 끝에 닿거나(일반 필드, StageExit) 수장을 모두 쓰러뜨리면(BossArena) 클리어.
+/// 클리어 화면에서 다음 스테이지(nextScene)로 넘어간다. 금화와 강화(PlayerProgress)는 그대로 이어진다.
 /// - 체크포인트를 지나면 다시 시작할 자리를 기억한다 (씬을 다시 불러와도 유지).
 /// - 게임오버의 "다시 도전"은 씬을 다시 불러와(적, 부서진 벽 초기화) 마지막 체크포인트에서 시작한다.
 /// - 타이틀에서 스테이지를 시작하면(Begin) 기억한 자리를 지우고 처음부터 시작한다.
@@ -19,6 +20,12 @@ public class StageFlow : MonoBehaviour
     public string stageTitle = "무법자의 숲";
     [Tooltip("시작할 때 스테이지 이름을 보여 주는 시간")]
     public float introTime = 2.4f;
+    [Tooltip("클리어 화면의 큰 글자 (일반 필드: 돌파, 수장 필드: 토벌 완료)")]
+    public string clearTitle = "토벌 완료";
+    [Tooltip("현상금 표식으로 몰려오는 잡몹 (비우면 디버프에 정한 산적). 왕국 스테이지는 기사")]
+    public EnemyData bountyGrunt;
+    [Tooltip("클리어 뒤에 이어지는 씬 (비우면 타이틀로만)")]
+    public string nextScene = "";
 
     public Phase Current { get; private set; } = Phase.Intro;
     public string GameOverReason { get; private set; } = "";
@@ -33,12 +40,26 @@ public class StageFlow : MonoBehaviour
     int selected;
     bool resumedFromCheckpoint;
 
-    static readonly string[] PauseItems = { "계속하기", "마지막 체크포인트에서 다시", "타이틀로" };
+    static readonly string[] PauseItems = { "계속하기", "마지막 체크포인트에서 다시", "설정", "조작법", "타이틀로" };
+    static readonly string[] ConfirmItems = { "타이틀로 나가기", "취소" };
+    readonly SettingsMenu settings = new();
+    bool showControls, confirmTitle;
     static readonly string[] GameOverItems = { "다시 도전", "타이틀로" };
     static readonly string[] ClearItems = { "타이틀로" };
+    static readonly string[] ClearNextItems = { "다음 스테이지", "타이틀로" };
 
-    /// <summary>스테이지를 처음부터 시작한다 (타이틀 메뉴).</summary>
+    /// <summary>스테이지를 처음부터 시작한다 (타이틀의 새 게임). 이어하기 기록도 지운다.</summary>
     public static void Begin(string scene)
+    {
+        hasSaved = false;
+        retries = 0;
+        PlayerProgress.Reset(); // 새로 시작: 금화와 강화를 지운다
+        SaveGame.Clear();
+        GameScenes.Load(scene);
+    }
+
+    /// <summary>이어하기: 진행은 SaveGame이 되살리고, 그 스테이지의 처음부터 시작한다.</summary>
+    public static void ContinueAt(string scene)
     {
         hasSaved = false;
         retries = 0;
@@ -66,6 +87,7 @@ public class StageFlow : MonoBehaviour
             resumedFromCheckpoint = true;
         }
         SetScreen(resumedFromCheckpoint ? Phase.Playing : Phase.Intro);
+        if (!resumedFromCheckpoint) SaveGame.Save(GameScenes.Active); // 이어하기: 스테이지에 들어온 순간의 진행
     }
 
     /// <summary>체크포인트를 지났다: 게임오버 뒤 다시 시작할 자리.</summary>
@@ -82,6 +104,7 @@ public class StageFlow : MonoBehaviour
         Current = s;
         screenTime = 0f;
         selected = 0;
+        showControls = confirmTitle = false;
         Time.timeScale = s == Phase.Paused ? 0f : 1f;
     }
 
@@ -95,10 +118,15 @@ public class StageFlow : MonoBehaviour
                 if (UiKit.EscapePressed) SetScreen(Phase.Paused);
                 break;
             case Phase.Playing:
-                if (UiKit.EscapePressed) SetScreen(Phase.Paused);
+                if (UiKit.EscapePressed && !DonationBox.AnyOpen) SetScreen(Phase.Paused);
                 break;
             case Phase.Paused:
-                if (UiKit.EscapePressed) SetScreen(Phase.Playing);
+                if (settings.Open) { settings.Tick(); break; }
+                if (UiKit.EscapePressed)
+                {
+                    if (showControls || confirmTitle) { showControls = confirmTitle = false; selected = 0; }
+                    else SetScreen(Phase.Playing);
+                }
                 break;
         }
     }
@@ -112,11 +140,18 @@ public class StageFlow : MonoBehaviour
     }
 
     /// <summary>스테이지 클리어 (수장전이 끝나면 BossArena가 부른다).</summary>
-    public void StageCleared() => StartCoroutine(ClearRoutine());
-
-    IEnumerator ClearRoutine()
+    public void StageCleared(float delay = 2.5f)
     {
-        yield return new WaitForSecondsRealtime(2.5f);
+        if (cleared) return;
+        cleared = true;
+        StartCoroutine(ClearRoutine(delay));
+    }
+
+    bool cleared;
+
+    IEnumerator ClearRoutine(float delay)
+    {
+        yield return new WaitForSecondsRealtime(delay);
         hasSaved = false;
         SetScreen(Phase.Clear);
     }
@@ -125,6 +160,14 @@ public class StageFlow : MonoBehaviour
     {
         retries++;
         GameScenes.Load(GameScenes.Active);
+    }
+
+    /// <summary>다음 스테이지로 (체크포인트는 지우고, 금화와 강화는 이어진다).</summary>
+    public void GoNext()
+    {
+        hasSaved = false;
+        retries = 0;
+        GameScenes.Load(nextScene);
     }
 
     public static void ToTitle()
@@ -160,12 +203,35 @@ public class StageFlow : MonoBehaviour
 
     void DrawPause()
     {
+        if (settings.Open) { settings.Draw(); return; }
         UiKit.Dim(0.6f);
-        UiKit.Label(250f, 120f, "일시정지", UiKit.ItemSelected);
+        if (showControls)
+        {
+            float w = UiKit.Width;
+            UiKit.Header(150f, 80f, "조작법", UiKit.ItemSelected);
+            UiKit.Panel(new Rect(w * 0.5f - 660f, 255f, 1320f, 540f), 0.7f);
+            GUI.Label(new Rect(w * 0.5f - 610f, 280f, 1220f, 500f), Controls.Text, UiKit.Body);
+            if (UiKit.Menu(new[] { "돌아가기" }, ref selected, 820f) == 0) { showControls = false; selected = 3; }
+            return;
+        }
+        if (confirmTitle)
+        {
+            UiKit.Label(300f, 80f, "타이틀로 나갈까?", UiKit.ItemSelected);
+            UiKit.Label(390f, 40f, "이 스테이지의 진행은 처음부터 다시 해야 한다 (금화와 강화는 스테이지에 들어온 때로 남는다)", UiKit.Small);
+            int k = UiKit.Menu(ConfirmItems, ref selected, 500f);
+            if (k == 0) ToTitle();
+            else if (k == 1) { confirmTitle = false; selected = 4; }
+            return;
+        }
+        UiKit.Frame(new Rect(UiKit.Width * 0.5f - 440f, 220f, 880f, 640f), "dialog");
+        UiKit.Label(230f, 110f, "일시정지", UiKit.ItemSelected);
+        UiKit.Label(330f, 40f, stageName + "  " + stageTitle, UiKit.Small);
         int c = UiKit.Menu(PauseItems, ref selected, 420f);
         if (c == 0) SetScreen(Phase.Playing);
         else if (c == 1) Retry();
-        else if (c == 2) ToTitle();
+        else if (c == 2) settings.Show();
+        else if (c == 3) { showControls = true; selected = 0; }
+        else if (c == 4) { confirmTitle = true; selected = 1; }
         UiKit.Label(900f, 40f, "Esc  계속하기", UiKit.Small);
     }
 
@@ -187,9 +253,11 @@ public class StageFlow : MonoBehaviour
         float a = Mathf.Clamp01(screenTime / 1f);
         UiKit.Dim(0.7f * a);
         UiKit.Label(260f, 80f, stageName + " CLEAR", UiKit.Subtitle);
-        UiKit.Label(340f, 150f, "토벌 완료", UiKit.Title);
+        UiKit.Label(340f, 150f, clearTitle, UiKit.Title);
         if (screenTime < 1f) return;
-        int c = UiKit.Menu(ClearItems, ref selected, 600f);
-        if (c == 0) ToTitle();
+        bool hasNext = !string.IsNullOrEmpty(nextScene);
+        int c = UiKit.Menu(hasNext ? ClearNextItems : ClearItems, ref selected, 600f);
+        if (hasNext && c == 0) GoNext();
+        else if (c >= 0) ToTitle();
     }
 }

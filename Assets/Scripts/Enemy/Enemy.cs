@@ -18,6 +18,8 @@ public class Enemy : MonoBehaviour, IHittable
 
     /// <summary>바라보는 쪽 (1 오른쪽, -1 왼쪽). EnemyBrain이 정한다. 방패(EnemyShield)와 돌진 막기(ChargeBlocker)가 앞뒤를 가린다.</summary>
     [System.NonSerialized] public int FacingX = -1;
+    /// <summary>바라보는 쪽을 바꾸지 못한다 (방패에 도끼가 박혀 주인공을 등지지 못함). 고정한 쪽이 FacingX를 정한다.</summary>
+    [System.NonSerialized] public bool FacingLocked;
     /// <summary>방패병의 방패 (없으면 null).</summary>
     public EnemyShield Shield { get; private set; }
 
@@ -41,6 +43,10 @@ public class Enemy : MonoBehaviour, IHittable
     /// <summary>공격 예고 정도 (0~1). 몸이 노랗게 달아오른다.</summary>
     [System.NonSerialized] public float telegraph;
 
+    /// <summary>이 시각까지 돌진에 휘말리지 않는다 (압사를 버틴 수장이 빠져나가는 동안).</summary>
+    [System.NonSerialized] public float plowImmuneUntil;
+    public bool PlowImmune => Time.time < plowImmuneUntil;
+
     void Awake()
     {
         Motor = GetComponent<EnemyMotor>();
@@ -52,6 +58,9 @@ public class Enemy : MonoBehaviour, IHittable
         {
             hitStunTime = data.hitStunTime;
             gameObject.layer = data.Layer; // 잡몹은 Grunt 레이어: 잡몹끼리 부딪히지 않는다
+            // 그림: 데이터 이름으로 그림 묶음을 찾아 붙인다 (없으면 예전 도형 그대로)
+            var sprites = EnemySpriteLibrary.Find(data);
+            if (sprites && !GetComponent<EnemySpriteView>()) gameObject.AddComponent<EnemySpriteView>().Init(sprites);
         }
     }
 

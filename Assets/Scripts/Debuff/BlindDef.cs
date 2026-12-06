@@ -47,6 +47,11 @@ public class BlindDebuff : Debuff
             // 연막을 던진 적: 어둠 속에서도 보이는 등불
             lantern = Effects.Quad(Vector2.zero, new Vector2(0.35f, 0.35f), def.lanternColor, DarknessOverlay.Order + 1);
             lantern.name = "Lantern";
+            if (PropArt.Apply(lantern, "fx_lantern"))
+            {
+                lantern.transform.localScale = Vector3.one * 1.3f; // 등불 그림 (21)
+                PropArt.Outline(lantern, new Color(1f, 0.85f, 0.4f, 0.8f));
+            }
             lantern.transform.SetParent(Source.transform, false);
             lantern.transform.localPosition = new Vector3(0.45f, 0.3f, 0f);
             sourceHealth = Source.Health;
@@ -81,5 +86,5 @@ public class BlindDebuff : Debuff
     }
 
     static void Smoke(Vector2 at, int count) =>
-        Effects.Debris(new Bounds(at, new Vector3(1.5f, 1.2f, 0f)), new Color(0.15f, 0.15f, 0.17f, 0.8f), count, Vector2.up * 2f, 0.6f);
+        Effects.SmokePuffs(at, Mathf.Max(4, count / 2));
 }

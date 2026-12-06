@@ -5,6 +5,8 @@ using UnityEngine;
 /// 방패를 깨는 방법은 두 가지: 차지 공격(도끼를 강하게 내리찍어 반으로 가른다, HitInfo.splitsShield)과 Q 도끼 돌진(PlayerPlow가 부른다).
 /// 갈라지면 두 조각으로 떨어지고 잠깐 휘청인다. 그 뒤로는 보통 적처럼 맞는다. 다시 나타나면 방패도 되살아난다.
 /// 위에서 떨어지는 충격파(내려찍기, 착지)는 방패로 막지 못한다.
+/// 정면에서 던진 도끼는 방패에 박힌다(Axe.StuckInShield): 방패병은 사슬에 묶여 주인공을 등지지 못하고 사슬 길이 밖으로 못 간다.
+/// 그 도끼로 Q를 쓰면 방패가 가벽처럼 사이의 적을 압사시키고 부서진다 (PlayerAxeSkills.ShieldImpact).
 /// </summary>
 [RequireComponent(typeof(Enemy))]
 public class EnemyShield : MonoBehaviour
@@ -16,6 +18,8 @@ public class EnemyShield : MonoBehaviour
     public float splitStun = 0.8f;
 
     public bool Intact { get; private set; } = true;
+    /// <summary>방패 판을 도형으로 그리는가 (스프라이트에 방패가 그려져 있으면 EnemySpriteView가 끈다).</summary>
+    [System.NonSerialized] public bool showPlate = true;
     /// <summary>방패가 갈라진 순간.</summary>
     public event System.Action Split;
 
@@ -46,7 +50,7 @@ public class EnemyShield : MonoBehaviour
         tr.position = new Vector3(b.center.x + self.FacingX * (b.extents.x + size.x * 0.5f), b.center.y - 0.05f, 0f);
         flashTimer -= Time.unscaledDeltaTime;
         plate.color = flashTimer > 0f ? Color.white : shieldColor;
-        plate.enabled = self.Health.IsLiving;
+        plate.enabled = showPlate && self.Health.IsLiving;
     }
 
     /// <summary>
@@ -77,6 +81,24 @@ public class EnemyShield : MonoBehaviour
     }
 
     Vector2 PlateFace() => (Vector2)plate.transform.position + new Vector2(self.FacingX * size.x * 0.5f, 0.2f);
+
+    /// <summary>방패 앞면 (도끼가 박히는 자리).</summary>
+    public Vector2 FacePoint
+    {
+        get
+        {
+            Bounds b = self.Col.bounds;
+            return new Vector2(b.center.x + self.FacingX * (b.extents.x + size.x), b.center.y - 0.05f);
+        }
+    }
+
+    /// <summary>방패가 멀쩡하고 이 지점이 방패 정면 쪽인가 (던진 도끼가 박힐지).</summary>
+    public bool Faces(Vector2 point)
+    {
+        if (!Intact || !self.Health.IsLiving) return false;
+        float dx = point.x - transform.position.x;
+        return Mathf.Abs(dx) < 0.05f || Mathf.Sign(dx) == self.FacingX;
+    }
 
     /// <summary>막았다: 쨍 하고 불꽃이 튄다 (관성 돌진을 막았을 때도 ChargeBlocker가 부른다).</summary>
     public void Clang(Vector2 point, float strength = 1f)
