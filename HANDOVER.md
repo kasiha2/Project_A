@@ -1,10 +1,10 @@
 # Anathema 인수인계 (HANDOVER)
 
-다른 도구(Claude Code, Gemini CLI 등)로 이어서 작업할 때 가장 먼저 읽는 문서다.
+다른 도구(Claude Code, Gemini CLI, Antigravity 등)로 이어서 작업할 때 가장 먼저 읽는 문서다.
 기획 전체와 작업 규칙은 `CLAUDE.md`에 있다. 이 문서는 **지금 어디까지 왔고 다음에 무엇을 할지**만 적는다.
 세션을 마칠 때마다 맨 아래 "작업 기록"에 한 덩어리를 추가하고 "지금 상태"와 "다음 할 일"을 고친다.
 
-마지막 갱신: 2026-12-06 (Claude Code)
+마지막 갱신: 2026-12-06 저녁 (Claude Code, 다음은 Antigravity에서 이어감)
 
 ---
 
@@ -47,38 +47,55 @@
 
 ---
 
-## 지금 상태 (2026-12-06)
+## 다른 도구(Antigravity 등)로 이어갈 때 먼저 볼 것
 
-게임 내용, 그림, **소리(초안)**, 제출용 **빌드**까지 있다. 컴파일 오류 없음. GitHub에 모두 푸시됨.
+- 사용자는 Claude Code 토큰이 모자라서 12-06 저녁부터 **Antigravity**에서 이어간다. 이 문서와 `CLAUDE.md`(기획·규칙 전체)를 먼저 읽는다.
+- **제출에 필요한 것은 다 되어 있다.** 남은 것은 사용자가 직접 할 제출과 "시간이 남으면" 목록뿐이다. 큰 구조 변경은 하지 않는다(마감 직전).
+- 코드를 고쳤다면 순서: 고친 기능 관련 테스트만 실행 → 커밋 → 푸시 → **빌드 다시**(빌드와 저장소 버전이 같아야 한다는 제출 요건).
+- Unity 에디터 연결 도구(MCP for Unity)가 없으면 아래 "Unity를 명령줄로 다룰 때"대로 배치 모드를 쓴다. 이때 Unity 에디터는 꺼져 있어야 한다.
+- 씬 파일(`Assets/Scenes/*.unity`)은 손으로 고치지 않는다. 빌더 코드(`Assets/Editor/Stage*Builder.cs`, `SceneKit.cs`)를 고친 뒤 `GameScenesMenu.BuildAll`로 다시 만든다.
+- 커밋에 넣지 않는 것: `Assets/Settings/UniversalRP.asset`, `Assets/Settings/UniversalRenderPipelineGlobalSettings.asset`, `ProjectSettings/UnityConnectSettings.asset`(에디터가 저절로 바꾼 것, 12-06 이전부터 수정 상태로 남아 있음), 강의 문서와 보고서(`*.docx`, .gitignore에 있음), `Builds/`.
 
-### 제출 관련
-- 빌드: 메뉴 `Anathema > Build Windows Player`, 또는 배치 모드 `-executeMethod BuildGame.Windows` → `Builds/Anathema/Anathema.exe`(162 MB, `Builds/`는 git에서 뺌). 12-06 빌드 성공, 실행해 Player.log 오류 없음(타이틀까지만 자동 확인).
-- 보고서 초안: `ClaudeWorkingSpace/03_기말프로젝트_최종보고서_초안.docx`(양식 02 기반, 3쪽). **노란 표시**는 사용자가 채울 곳(이름, 학번, 본인이 직접 고친 코드, 수업 예제). 강의 문서(`*.docx`)는 저장소에 넣지 않는다(.gitignore).
-- README: 실행 방법, 조작, 폴더 구조, AI 활용과 외부 자료.
-- 저장소: github.com/kasiha2/Project_A, Public, 기본 브랜치 main.
+## 지금 상태 (2026-12-06 저녁)
+
+게임 내용, 그림, 소리(초안), 제출용 빌드, README, 보고서까지 다 있다. 사용자가 플레이 테스트를 해서 **전부 문제없다**고 했다(12-06). 컴파일 오류 없음. GitHub에 모두 푸시됨.
+
+### 제출물
+- **빌드**: `Builds/Anathema/Anathema.exe`(162 MB, Windows 64비트, `Builds/`는 git에서 뺌). 마지막 커밋과 같은 버전. 폴더를 통째로 압축해 낸다(exe만 내면 안 됨).
+  - 만드는 법: 메뉴 `Anathema > Build Windows Player`, 또는 배치 모드 `-executeMethod BuildGame.Windows`.
+- **저장소**: https://github.com/kasiha2/Project_A (Public, 기본 브랜치 main).
+- **보고서**: `ClaudeWorkingSpace/04_기말프로젝트_최종보고서_윤문.docx`(양식 02 기반, 3쪽). 03은 그 전 초안. 04는 humanize-korean으로 문장을 다듬고 키보드로 칠 수 없는 특수문자(·, →, ①, — 등)를 모두 뺀 것. **사용자가 할 일: 제목줄 학번 칸에 이름(김수빈)이 잘못 들어가 있어 학번으로 고치기.** 강의 문서 두 개(`01_...평가안내.docx`, `02_...양식.docx`)는 프로젝트 최상위에 있고 저장소에는 넣지 않는다.
+- **README.md**: 실행 방법, 빌드 방법, 조작, 폴더 구조, AI 활용과 외부 자료.
+- 제작진 화면 이름: 김수빈(`TitleScreen.DrawCredits`).
+- 마감: 강의 문서에 날짜가 없다. 사용자가 사이버캠퍼스에서 확인(15주차, 2026-12-08 전후로 예상).
 
 ### 테스트
 - 12-06 전체 테스트(84개): 83 통과, 1 실패(`DebuffTests.Thief_FleesThenCowersAtTheDeadEnd`: 도둑이 시작 전에 움직여 찾는 범위를 벗어남 → 테스트만 고쳐 통과). 그 뒤 바꾼 것은 관련 테스트만 돌려 통과(Stage1~4 23개, 방패 6개, 도둑).
 
-### Unity MCP가 안 될 때 (12-06은 내내 안 됨)
-- 에디터를 끄고 배치 모드로 돌린다. Unity 경로 `D:\Edu\Unity Hub\Hub\Editor\6000.6.0f1\Editor\Unity.exe`.
-  - 메뉴 실행(컴파일 포함): `-batchmode -quit -projectPath "D:\Edu\Anathema" -executeMethod GameScenesMenu.BuildAll -logFile x.log`
-  - 테스트: `-batchmode -runTests -testPlatform PlayMode -testFilter "Class;Class.Method" -testResults r.xml -logFile x.log` (`-quit` 없이)
-  - 두 개를 동시에 돌리지 않는다. 배치 모드가 `ProjectSettings/ProjectSettings.asset`의 정의 기호를 바꿔 놓으니 `git checkout -- ProjectSettings/ProjectSettings.asset`로 되돌린다.
+### Unity를 명령줄로 다룰 때 (12-06은 MCP가 내내 안 됐다)
+- Unity 경로 `D:\Edu\Unity Hub\Hub\Editor\6000.6.0f1\Editor\Unity.exe`. **에디터를 끈 상태**에서, 한 번에 하나만 돌린다.
+  - 컴파일 + 씬 다시 만들기: `-batchmode -quit -projectPath "D:\Edu\Anathema" -executeMethod GameScenesMenu.BuildAll -logFile x.log` → 로그에서 `error CS` 검색.
+  - 빌드: `-batchmode -quit -projectPath "D:\Edu\Anathema" -executeMethod BuildGame.Windows -logFile build.log` → 로그에 `[Anathema] Build Succeeded`.
+  - 테스트: `-batchmode -runTests -testPlatform PlayMode -testFilter "Class;Class.Method" -testResults r.xml -logFile x.log` (`-quit` 없이). 결과는 r.xml의 `<test-run ... passed= failed=>`.
+- 배치 모드가 `ProjectSettings/ProjectSettings.asset`의 정의 기호를 바꿔 놓는다 → 끝나면 `git checkout -- ProjectSettings/ProjectSettings.asset`.
+- PowerShell에서 실행: `Start-Process -FilePath $unity -ArgumentList @(...) -PassThru -Wait`.
 
-### 알려진 문제 / 확인 못 한 것
-- 12-06에 바꾼 것은 화면으로 확인하지 못했다(에디터 연결 없음): 문 가벽 폭, 성 정문, 동굴·성벽 무늬, 봉인진 빛, 카메라 17칸, 소리 크기·음색. 사용자 플레이 확인 필요.
+### 소리 (12-06, 초안)
+- `Tools/sfx_gen.py`(numpy, scipy)로 합성 → `Assets/Resources/Sfx`(29종), `Assets/Resources/Music`(title, field, boss). 다시 만들려면 `python Tools/sfx_gen.py`.
+- `Sfx.Play("이름", 음량)`(`Assets/Scripts/Core/Sfx.cs`). 배경음은 씬 이름으로(`Sfx.MusicFor`). AudioListener도 이 오브젝트가 가진다(씬 카메라에는 없음, 이것 때문에 처음에 소리가 안 났다).
+- 소리 크기를 바꾸려면 호출하는 곳의 음량 인자, 음색은 `sfx_gen.py`의 해당 함수.
+
+### 알려진 문제 (작음, 안 고쳐도 제출 가능)
 - 숲 배경 가까운 층(나무줄기)이 큼, 보물 더미·독서대 가장자리의 옅은 보랏빛, 작살 밧줄은 도형, 손에 든 도끼 위치.
-- 빌드를 960×540 창 모드 인자로 한 번 실행했다. 다음 실행이 작은 창으로 뜨면 설정에서 화면 모드·해상도를 바꾼다.
+- 빌드를 960x540 창 모드 인자로 한 번 실행했다. 작은 창으로 뜨면 게임 설정에서 화면 모드·해상도를 바꾼다.
 - 마감 전에는 안 하기로 한 정리(위험): 수장 공통 함수 합치기, 투사체·금화 풀링, Debuff<T> 제네릭, 이름으로 자식 찾기 등.
 
-## 다음 할 일 (순서대로)
+## 다음 할 일
 
-1. 사용자 플레이 확인과 피드백: 12-06 초안(위 목록), 소리.
-2. 보고서의 노란 칸 채우기(사용자), 마감 확인, 최종 빌드 제출. 빌드와 저장소 버전을 맞추려면 마지막 커밋 뒤에 다시 빌드.
-3. 시간이 남으면: 연출(수장 등장·처치), 손 위치, 숲 배경 크기.
+1. (사용자) 보고서 학번 고치기 → 마감 확인 → 빌드 폴더 압축, 저장소 주소, 보고서 제출.
+2. (시간이 남으면, 모두 선택) 연출(수장 등장·처치, 클리어 화면), 손에 든 도끼 위치, 숲 배경 나무줄기 크기, 작살 밧줄 그림, 소리 크기·음색 조정. 하나 끝낼 때마다 테스트 → 커밋 → 푸시 → 빌드.
 
-사용자가 아직 답하지 않은 것: 검 글귀(추천안 IUSTITIA ULTRA LEGEM), 헌금함 설정, 바이킹 스테이지, 대검 무기화, 제작진 이름, 패링 0.3초가 너무 쉬운지, 모든 초안의 플레이 피드백.
+사용자가 아직 답하지 않은 것(제출과 무관): 검 글귀(지금 추천안 IUSTITIA ULTRA LEGEM이 들어가 있음), 헌금함 설정, 바이킹 스테이지, 대검 무기화, 패링 0.3초가 너무 쉬운지.
 
 ---
 
@@ -92,6 +109,11 @@
 - 소리 초안: `Tools/sfx_gen.py`로 효과음 29종·배경음 3곡 합성 → `Resources/Sfx`, `Resources/Music`. `Sfx.Play(이름)`, 배경음은 씬 이름으로(`Sfx.MusicFor`). 붙인 곳은 커밋 26d92a5 메시지 참고.
 - 스테이지 카메라 세로 17칸(`SceneKit.StageOrthoSize` 8.5), 시험 필드는 14칸 그대로.
 - 빌드 메뉴(`BuildGame`), README, 보고서 초안.
+- 사용자 플레이 테스트에서 소리가 전혀 안 남 → 모든 씬에 AudioListener가 없었다(씬 빌더가 카메라를 코드로 만들며 안 붙임). `Sfx` 오브젝트에 붙여 해결.
+- 사용자가 플레이 테스트 전부 문제없음을 확인.
+- 보고서: 사용자가 노란 칸과 표현을 손본 03을 humanize-korean(light 경로, 변경률 3.2%)으로 다듬고 특수문자를 모두 키보드 문자로 바꿔 04로 저장. 학번 칸에 이름이 들어가 있어 사용자에게 알림.
+- 제작진 화면 이름을 "제작자"에서 "김수빈"으로. 빌드 다시 함(오류 0).
+- 사용자가 토큰 부족으로 이후 작업은 Antigravity에서 이어가기로 함 → 이 문서 맨 위 "다른 도구로 이어갈 때" 작성.
 
 ### 2026-12-01 (Claude Code)
 - 타이틀: 주인공을 왼쪽(화면 폭 20%)으로 옮김. 숲 배경의 나무줄기 층은 그림 위쪽이 잘려 있어서, 위 끝이 화면 밖(-12%)으로 나가게 키움(`TitleScreen.DrawBackground`).

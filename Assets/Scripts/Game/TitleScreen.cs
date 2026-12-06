@@ -246,7 +246,7 @@ public class TitleScreen : MonoBehaviour
         var style = creditsStyle ??= new GUIStyle(UiKit.Body) { alignment = TextAnchor.UpperCenter, fontSize = 26 };
         GUI.Label(new Rect(w * 0.5f - 500f, 366f, 1000f, 460f),
             "ANATHEMA\n\n기말 프로젝트 (개인 제작)\n\n" +
-            "기획 · 레벨 · 게임 디자인\n제작자\n\n" +
+            "기획 · 레벨 · 게임 디자인\n김수빈\n\n" +
             "그림\nGemini(Nano Banana)로 생성해 다듬음\n\n" +
             "개발\nUnity 6 · Claude Code", style);
         if (UiKit.Menu(BackItems, ref selected, 856f, 60f) == 0) Back();
