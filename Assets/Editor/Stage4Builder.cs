@@ -67,7 +67,7 @@ public static class Stage4Builder
 
         var enemies = Group(f, "A_Enemies");
         foreach (var x in new[] { 13.6f, 14.8f, 16f }) Hold(PlaceEnemy(enemies, k.knight, x, 0f));
-        Barricade(f, "S4_Barricade", 18f, 0f, 3f);
+        Barricade(f, "S4_Barricade", 18f, 0f, 3f, DoorWidth);
         // 방패 기사가 가운데 선 셋 + 낮은 벽 (2.2)
         Hold(PlaceEnemy(enemies, k.knight, 21.4f, 0f));
         var sk = Hold(PlaceEnemy(enemies, k.shieldKnight, 22.7f, 0f));

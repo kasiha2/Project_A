@@ -50,3 +50,4 @@ crashlytics-build.properties
 /Assets/InitTestScene*.unity.meta
 __pycache__/
 /*.docx
+/ClaudeWorkingSpace/**/*.docx

@@ -217,7 +217,7 @@ public static class Stage1Builder
         var enemies = Group(f, "C_Enemies");
         // 떨어진 자리 바로 앞의 산적 셋과 가벽: 도움닫기가 모자라 관성 돌진으로는 못 부순다. 가벽에 도끼를 박고 Q로 셋째 들이받기
         foreach (var x in new[] { 112.6f, 113.8f, 115f }) Hold(PlaceEnemy(enemies, d.bandit, x, -3f));
-        Barricade(f, "S1_CaveBarricade", 116.6f, -3f, 4.3f);
+        Barricade(f, "S1_CaveBarricade", 116.6f, -3f, 4.3f, DoorWidth);
         foreach (var x in new[] { 118.4f, 119.3f, 120.2f }) PlaceEnemy(enemies, d.bandit, x, -3f);
         PlaceEnemy(enemies, d.smoke, 124f, -3f);
         // 턱 앞뒤의 산적, 턱 위의 족쇄 엘리트
@@ -243,7 +243,7 @@ public static class Stage1Builder
 
         var enemies = Group(f, "D_Enemies");
         foreach (var x in new[] { 168f, 169.2f, 170.4f }) Hold(PlaceEnemy(enemies, d.bandit, x, -0.8f));
-        Barricade(f, "S1_YardBarricade", 173.5f, -0.8f, 3f);
+        Barricade(f, "S1_YardBarricade", 173.5f, -0.8f, 3f, DoorWidth);
         foreach (var x in new[] { 175.6f, 176.5f, 177.4f }) PlaceEnemy(enemies, d.bandit, x, -0.8f);
         OneWay(f, "S1_YardPerch", 177.8f, 180.2f, 2.4f); // 앞마당 망루 위의 족쇄 화살 궁수
         Hold(PlaceEnemy(enemies, d.archerShackle, 179f, 2.4f));
@@ -253,7 +253,7 @@ public static class Stage1Builder
         shield.AddComponent<EnemyShield>();
         shield.AddComponent<ChargeBlocker>();
         Hold(PlaceEnemy(enemies, d.bandit, 183.6f, -0.8f));
-        Barricade(f, "S1_ShieldBarricade", 186f, -0.8f, 3f);
+        Barricade(f, "S1_ShieldBarricade", 186f, -0.8f, 3f, DoorWidth);
         foreach (var x in new[] { 188.2f, 189.1f, 190f }) PlaceEnemy(enemies, d.bandit, x, -0.8f);
         // 가벽 너머의 사냥꾼: 작살로 산적들 쪽으로 끌어당긴다 (왼쪽으로 관성 돌진해 밧줄을 뜯는다)
         Hold(PlaceEnemy(enemies, d.hunter, 194f, -0.8f));

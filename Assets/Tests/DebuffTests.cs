@@ -307,7 +307,8 @@ public class DebuffTests : GameplayTestBase
     public IEnumerator Thief_FleesThenCowersAtTheDeadEnd()
     {
         yield return Begin(new Vector2(636f, 0f));
-        var thiefEnemy = EnemiesBetween(641f, 643f).Single();
+        // 도둑은 642에 놓이지만 시작을 기다리는 동안 벌써 움직일 수 있다: 6번 필드 안(막다른 벽 650 앞)에서 찾는다
+        var thiefEnemy = EnemiesBetween(637f, 650f).Single(e => e.GetComponent<EnemyThief>());
         var thief = thiefEnemy.GetComponent<EnemyThief>();
         debuffs.Apply(Def<LootDef>(), From(1, thiefEnemy));
 

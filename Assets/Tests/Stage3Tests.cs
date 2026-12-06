@@ -70,10 +70,17 @@ public class Stage3Tests : GameplayTestBase
     [UnityTest]
     public IEnumerator GateEnd_ClearsStage()
     {
+        // 성 정문은 부수고 들어간다 (2026-12-06): 걸어서는 막히고, 부순 뒤 들어가면 돌파
         player.Debuffs.autoRestart = false;
-        yield return TeleportAndSettle(new Vector2(193.5f, -0.8f), 0.1f);
+        var gate = FindInScene("S3_CastleGate");
+        Assert.IsNotNull(gate, "성 정문 가벽");
+        yield return TeleportAndSettle(new Vector2(192.5f, -0.8f), 0.1f);
         yield return Hold(1f, Input(1f));
+        yield return new WaitForSecondsRealtime(0.5f);
+        Assert.AreNotEqual(StageFlow.Phase.Clear, StageFlow.Instance.Current, "성문이 막고 있으면 들어가지 못한다");
+        gate.GetComponent<Breakable>().TakeHit(new HitInfo { damage = 99, type = HitType.Charge, point = gate.transform.position, power = 1f });
+        yield return Hold(1.5f, Input(1f));
         yield return new WaitForSecondsRealtime(1.2f);
-        Assert.AreEqual(StageFlow.Phase.Clear, StageFlow.Instance.Current, "성문 안으로 들어가면 돌파");
+        Assert.AreEqual(StageFlow.Phase.Clear, StageFlow.Instance.Current, "성문을 부수고 들어가면 돌파");
     }
 }

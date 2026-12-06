@@ -206,7 +206,7 @@ public static class Stage3Builder
         var enemies = Group(f, "C_Enemies");
         // 떨어진 자리 바로 앞의 기사 셋과 가벽: 도움닫기가 모자라 Q (차지 내리찍기로도 부서진다)
         foreach (var x in new[] { 104.6f, 105.8f, 107f }) Hold(PlaceEnemy(enemies, k.knight, x, -3f));
-        Barricade(f, "S3_CourtBarricade", 108.6f, -3f, 3f);
+        Barricade(f, "S3_CourtBarricade", 108.6f, -3f, 3f, DoorWidth);
         foreach (var x in new[] { 110.4f, 111.3f, 112.2f, 113.1f }) PlaceEnemy(enemies, k.knight, x, -3f);
         Hold(PlaceEnemy(enemies, k.paladinFrost, 118f, -3f));               // 서리 (차지로 깬다)
 
@@ -216,7 +216,7 @@ public static class Stage3Builder
         sk.AddComponent<EnemyShield>();
         sk.AddComponent<ChargeBlocker>();
         Hold(PlaceEnemy(enemies, k.knight, 123.6f, -3f));
-        Barricade(f, "S3_ShieldBarricade", 126f, -3f, 3f);
+        Barricade(f, "S3_ShieldBarricade", 126f, -3f, 3f, DoorWidth);
         foreach (var x in new[] { 128f, 129f, 130f }) PlaceEnemy(enemies, k.knight, x, -3f);
         OneWay(f, "S3_BalconyPerch", 134.8f, 137.2f, -0.5f);
         Hold(PlaceEnemy(enemies, k.paladinBounty, 136f, -0.5f));            // 현상금 표식 (패링으로 날린다)
@@ -236,17 +236,18 @@ public static class Stage3Builder
         Decor(box.transform.parent, "DonationSlot", new Vector2(176f, 0.12f), new Vector2(0.5f, 0.08f), new Color(0.1f, 0.08f, 0.06f), -5);
         box.gameObject.AddComponent<DonationBox>().prompt = "헌금함";
         foreach (var x in new[] { 184f, 185f, 186f }) PlaceEnemy(enemies, k.knight, x, -0.8f);
-        Decor(f, "CastleGate", new Vector2(195.5f, 1.4f), new Vector2(3f, 4.4f), new Color(0.06f, 0.05f, 0.06f), -10);
+        // 성 정문: 닿기만 하던 출구 대신 관성 돌진(또는 Q, 차지 공격)으로 부수고 들어간다 (2026-12-06 초안, CLAUDE.md 스테이지 3 끝)
+        Barricade(f, "S3_CastleGate", 195.5f, -0.8f, 4.4f, 3f);
         var exit = new GameObject("StageExit").AddComponent<StageExit>();
         exit.transform.SetParent(f);
-        exit.triggerX = 195f;
+        exit.triggerX = 197.6f; // 부순 성문 너머
         exit.line = "…성 안에서 기다리는 자가 있다.";
         Checkpoints(f, new Vector2(103f, -3f), new Vector2(138f, -3f), new Vector2(172f, -0.8f));
 
         Hint(s, 100f, 116f, "안뜰", "떨어진 자리는 도움닫기가 모자라다. 가벽에 도끼를 박고 Q로 기사째 압사시켜라.");
         Hint(s, 116f, 138f, "성기사", "얼음(서리)이 도끼에 끼면 차지 공격을 가득 모아 내리찍어 깨라. 현상금 표식은 패링 충격파로 날린다.");
         Hint(s, 138f, 158f, "봉인진", "");
-        Hint(s, 158f, 200f, "성문 앞", "헌금함 앞에서 F. 성문 안으로 들어가면 돌파.");
+        Hint(s, 158f, 200f, "성문 앞", "헌금함 앞에서 F. 성문을 관성 돌진으로 들이받아 부수고 들어가면 돌파.");
         return exit;
     }
 }

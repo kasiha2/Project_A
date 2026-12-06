@@ -48,10 +48,18 @@ public static class SceneKit
 
     public static GameObject Wall(Transform p, string name, float x0, float x1, float y0, float y1) => Solid(p, name, x0, x1, y0, y1, WallColor);
 
-    /// <summary>관성 돌진(과 도끼 돌진)으로 부서지는 가벽.</summary>
-    public static void Barricade(Transform p, string name, float x, float bottom, float height)
+    /// <summary>
+    /// 문 모양 가벽(동굴 문, 오두막 문, 전초기지 문, 성문, 예배당 문)의 너비 (2026-12-06 초안).
+    /// 정면 그림이라 좁은 판정(0.8칸)에 맞추면 가운데만 잘려 보였다. 통나무 바리케이드·판자벽·수레는 0.8칸 그대로.
+    /// </summary>
+    public const float DoorWidth = 2.2f;
+
+    /// <summary>관성 돌진(과 도끼 돌진)으로 부서지는 가벽. x는 가운데.</summary>
+    public static GameObject Barricade(Transform p, string name, float x, float bottom, float height, float width = 0.8f)
     {
-        Solid(p, name, x - 0.4f, x + 0.4f, bottom, bottom + height, BarricadeColor).AddComponent<Breakable>().breakBy = BreakFlags.Charge;
+        var go = Solid(p, name, x - width * 0.5f, x + width * 0.5f, bottom, bottom + height, BarricadeColor);
+        go.AddComponent<Breakable>().breakBy = BreakFlags.Charge;
+        return go;
     }
 
     /// <summary>minHeight칸 이상에서 내려찍어야 부서지는 약한 바닥 (두께 0.5).</summary>

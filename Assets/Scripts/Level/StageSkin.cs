@@ -87,9 +87,12 @@ public class StageSkin : MonoBehaviour
             return;
         }
 
-        bool wall = size.y > size.x * 1.2f && size.x <= 4f;
-        Sprite fill = wall ? theme.wallFill : theme.groundFill;
-        Sprite cap = wall ? theme.wallTop : theme.groundTop;
+        // 숲 스테이지 안의 동굴(이름에 _Cave)은 동굴 무늬, 왕국의 성벽·망루는 길이 아니라 성벽 무늬 (2026-12-06 초안)
+        var th = theme;
+        if (sr.name.Contains("_Cave") && CaveTheme(out var cave)) th = cave;
+        bool wall = size.y > size.x * 1.2f && size.x <= 4f || sr.name.Contains("OuterWall") || sr.name.Contains("Watchtower");
+        Sprite fill = wall ? th.wallFill : th.groundFill;
+        Sprite cap = wall ? th.wallTop : th.groundTop;
         if (!fill) return;
         sr.enabled = false;
         // 땅은 아래로 길게 이어 그려 공중에 뜬 판처럼 보이지 않게 한다 (판정은 그대로)
@@ -100,6 +103,15 @@ public class StageSkin : MonoBehaviour
             float capH = cap.rect.height / PPU;
             Tiled(t, cap, new Vector2(center.x, top - capH), new Vector2(size.x, capH), order + 1);
         }
+    }
+
+    StageTheme caveTheme;
+    bool caveLoaded;
+    bool CaveTheme(out StageTheme t)
+    {
+        if (!caveLoaded) { caveTheme = theme.name == "Cave" ? theme : Resources.Load<StageTheme>("StageThemes/Cave"); caveLoaded = true; }
+        t = caveTheme;
+        return t;
     }
 
     /// <summary>블록 아래(양 끝과 가운데)에 다른 땅이 있는가: 있으면 그 사이는 방이나 굴이라 메우지 않는다.</summary>
