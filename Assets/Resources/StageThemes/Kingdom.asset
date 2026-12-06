@@ -1,0 +1,107 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fc02b20eab9a502419224cb580e9667c, type: 3}
+  m_Name: Kingdom
+  m_EditorClassIdentifier: Anathema::StageTheme
+  groundTop: {fileID: 21300000, guid: c74798ca236e6194e8ab17ab5eea078b, type: 3}
+  groundFill: {fileID: 21300000, guid: 46578d507dd76c140816561c2c1fc3eb, type: 3}
+  wallFill: {fileID: 21300000, guid: 73c3d8124a2968040a40231ac305d166, type: 3}
+  wallTop: {fileID: 21300000, guid: 340d610f5763c124687282a505169036, type: 3}
+  platform: {fileID: 21300000, guid: ea6b97e427eac7f4ab391d6efb4c8cfa, type: 3}
+  platformSlab: 0.5
+  weakFloor: {fileID: 21300000, guid: ea6b97e427eac7f4ab391d6efb4c8cfa, type: 3}
+  weakFloorCracked: {fileID: 21300000, guid: bee9108a5648d9149a5db4f99bff43c0, type: 3}
+  weakFloorSlab: 0.5
+  barricades:
+  - nameContains: 
+    intact: {fileID: 21300000, guid: 1d2a94c55cd392248897e46cf21f9778, type: 3}
+    cracked: {fileID: 21300000, guid: 6894801f0b8ff5841a765bdcf34754fd, type: 3}
+    maxCrop: 0.55
+  - nameContains: Cart
+    intact: {fileID: 21300000, guid: 98e4b243008c67d48bc0c992c37b0e11, type: 3}
+    cracked: {fileID: 21300000, guid: 1cc12d7bee0130c49b21ffd84ae7b411, type: 3}
+    maxCrop: 1
+  - nameContains: CastleGate
+    intact: {fileID: 21300000, guid: 50f32905278e3844fa2e3c74a7ea8196, type: 3}
+    cracked: {fileID: 21300000, guid: 80579535b8a290945a55cd2247875355, type: 3}
+    maxCrop: 0.55
+  bgFar: {fileID: 21300000, guid: 84231f33c061a8749bbc13d78b28a49c, type: 3}
+  bgMid: {fileID: 21300000, guid: fdfa8262440568b47b695564cd04135a, type: 3}
+  midTint: {r: 0.42, g: 0.42, b: 0.46, a: 1}
+  farTint: {r: 0.8, g: 0.8, b: 0.85, a: 1}
+  cameraColor: {r: 0.5, g: 0.53, b: 0.58, a: 1}
+  midHeight: 1.05
+  midBottom: 1.05
+  posterCriminal: {fileID: 21300000, guid: cf331ed62315d254e91ca0c375fbffee, type: 3}
+  posterHero: {fileID: 21300000, guid: 3581b1feabb0495448fc6dfb153a0605, type: 3}
+  donationBox: {fileID: 21300000, guid: dd9db659f4f908e48b7387749bec694f, type: 3}
+  decor:
+  - name: House
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: HallBack
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Pillar
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Banner
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Throne
+    mode: 1
+    sprite: {fileID: 21300000, guid: f4e857d599dacb447b0af9893990048f, type: 3}
+    height: 1.6
+  - name: Tree
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Tent
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Keep
+    mode: 2
+    sprite: {fileID: 21300000, guid: 73c3d8124a2968040a40231ac305d166, type: 3}
+    height: 0
+  - name: CastleGate
+    mode: 1
+    sprite: {fileID: 21300000, guid: 50f32905278e3844fa2e3c74a7ea8196, type: 3}
+    height: 4.2
+  - name: MoatWater
+    mode: 2
+    sprite: {fileID: 21300000, guid: 17135b9f311f09d4cb273a010e7ad5b2, type: 3}
+    height: 0
+  - name: StallRoof
+    mode: 1
+    sprite: {fileID: 21300000, guid: d9986e0d05f38ac4ab04d237bd52dbdb, type: 3}
+    height: 2.2
+  - name: Candle
+    mode: 1
+    sprite: {fileID: 21300000, guid: 0e38c813bfcf7fb478cb2aa99c28fa7b, type: 3}
+    height: 1.5
+  - name: SealChains
+    mode: 1
+    sprite: {fileID: 21300000, guid: 8edfd04a62130664fa6261eb7f41375d, type: 3}
+    height: 1
+  - name: Torch
+    mode: 1
+    sprite: {fileID: 21300000, guid: 34bf943d715202644b236c1ace9a8aba, type: 3}
+    height: 1.4
+  - name: Loot
+    mode: 1
+    sprite: {fileID: 21300000, guid: fb63b1b87ebe3d9409f8c331ac55feb8, type: 3}
+    height: 1.2

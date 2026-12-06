@@ -1,0 +1,97 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 735bb11d88928aa428872aa985839c0b, type: 3}
+  m_Name: EnemySpriteLibrary
+  m_EditorClassIdentifier: Anathema::EnemySpriteLibrary
+  entries:
+  - dataName: S1_Bandit
+    sprites: {fileID: 11400000, guid: 7ede241032a1fd242856fa4b919647b8, type: 2}
+  - dataName: Grunt
+    sprites: {fileID: 11400000, guid: 7ede241032a1fd242856fa4b919647b8, type: 2}
+  - dataName: BountyGrunt
+    sprites: {fileID: 11400000, guid: 7ede241032a1fd242856fa4b919647b8, type: 2}
+  - dataName: Dummy
+    sprites: {fileID: 11400000, guid: 7ede241032a1fd242856fa4b919647b8, type: 2}
+  - dataName: S1_Brute
+    sprites: {fileID: 11400000, guid: 9de616e246c39d94bbbd1d9dba00d6e5, type: 2}
+  - dataName: Melee
+    sprites: {fileID: 11400000, guid: 9de616e246c39d94bbbd1d9dba00d6e5, type: 2}
+  - dataName: S1_Archer
+    sprites: {fileID: 11400000, guid: 66c84e9b0926a7649b0b17ee9634b9af, type: 2}
+  - dataName: S1_Archer_Shackle
+    sprites: {fileID: 11400000, guid: 66c84e9b0926a7649b0b17ee9634b9af, type: 2}
+  - dataName: Ranged
+    sprites: {fileID: 11400000, guid: 66c84e9b0926a7649b0b17ee9634b9af, type: 2}
+  - dataName: S1_Thief
+    sprites: {fileID: 11400000, guid: 01b3003fb768d1047acbff2d1fcbb9f7, type: 2}
+  - dataName: Thief
+    sprites: {fileID: 11400000, guid: 01b3003fb768d1047acbff2d1fcbb9f7, type: 2}
+  - dataName: S1_ShieldBearer
+    sprites: {fileID: 11400000, guid: 68b9a9c06903af043932c024f969901d, type: 2}
+  - dataName: ShieldBearer
+    sprites: {fileID: 11400000, guid: 68b9a9c06903af043932c024f969901d, type: 2}
+  - dataName: S1_Caster_Harpoon
+    sprites: {fileID: 11400000, guid: 411776d34505f834980a6bc33b667a90, type: 2}
+  - dataName: Caster_Harpoon
+    sprites: {fileID: 11400000, guid: 411776d34505f834980a6bc33b667a90, type: 2}
+  - dataName: S1_Caster_Bind
+    sprites: {fileID: 11400000, guid: f3e49e8c771f5564da32ede571802472, type: 2}
+  - dataName: S1_Caster_Bounty
+    sprites: {fileID: 11400000, guid: f3e49e8c771f5564da32ede571802472, type: 2}
+  - dataName: S1_Caster_Shackle
+    sprites: {fileID: 11400000, guid: f3e49e8c771f5564da32ede571802472, type: 2}
+  - dataName: S1_Caster_Smoke
+    sprites: {fileID: 11400000, guid: f3e49e8c771f5564da32ede571802472, type: 2}
+  - dataName: Caster_Bind
+    sprites: {fileID: 11400000, guid: f3e49e8c771f5564da32ede571802472, type: 2}
+  - dataName: Caster_Bounty
+    sprites: {fileID: 11400000, guid: f3e49e8c771f5564da32ede571802472, type: 2}
+  - dataName: Caster_Shackle
+    sprites: {fileID: 11400000, guid: f3e49e8c771f5564da32ede571802472, type: 2}
+  - dataName: Caster_Smoke
+    sprites: {fileID: 11400000, guid: f3e49e8c771f5564da32ede571802472, type: 2}
+  - dataName: S3_Knight
+    sprites: {fileID: 11400000, guid: 79cd656da1dfdad488ae8469e22720c0, type: 2}
+  - dataName: S3_BountyKnight
+    sprites: {fileID: 11400000, guid: 79cd656da1dfdad488ae8469e22720c0, type: 2}
+  - dataName: S3_Crossbow
+    sprites: {fileID: 11400000, guid: 70fcf2a334c70b541a10425835a2ce31, type: 2}
+  - dataName: S3_ShieldKnight
+    sprites: {fileID: 11400000, guid: 866701c4eea2baa4a834ddfc4a736435, type: 2}
+  - dataName: S3_Paladin_Bind
+    sprites: {fileID: 11400000, guid: 9fb1e11cf6f4d174dbd8dfc051740fc0, type: 2}
+  - dataName: S3_Paladin_Bounty
+    sprites: {fileID: 11400000, guid: 9fb1e11cf6f4d174dbd8dfc051740fc0, type: 2}
+  - dataName: S3_Paladin_Frost
+    sprites: {fileID: 11400000, guid: 9fb1e11cf6f4d174dbd8dfc051740fc0, type: 2}
+  - dataName: S3_Paladin_Weight
+    sprites: {fileID: 11400000, guid: 9fb1e11cf6f4d174dbd8dfc051740fc0, type: 2}
+  - dataName: S3_Caster_Shackle
+    sprites: {fileID: 11400000, guid: 9fb1e11cf6f4d174dbd8dfc051740fc0, type: 2}
+  - dataName: S3_Caster_Smoke
+    sprites: {fileID: 11400000, guid: 9fb1e11cf6f4d174dbd8dfc051740fc0, type: 2}
+  - dataName: Caster_Weight
+    sprites: {fileID: 11400000, guid: 9fb1e11cf6f4d174dbd8dfc051740fc0, type: 2}
+  - dataName: Caster_Frost
+    sprites: {fileID: 11400000, guid: 9fb1e11cf6f4d174dbd8dfc051740fc0, type: 2}
+  - dataName: S4_Channeler
+    sprites: {fileID: 11400000, guid: 9fb1e11cf6f4d174dbd8dfc051740fc0, type: 2}
+  - dataName: Boss_Assassin
+    sprites: {fileID: 11400000, guid: a385c6aa664e014498634856da7de0ca, type: 2}
+  - dataName: Boss_Greed
+    sprites: {fileID: 11400000, guid: 259a9398f302e6a4996ed56dcac3b8f7, type: 2}
+  - dataName: Boss_Alchemist
+    sprites: {fileID: 11400000, guid: 1183f6fa083bf8c448618874520fc002, type: 2}
+  - dataName: Boss_GrandMaster
+    sprites: {fileID: 11400000, guid: 94fc082999499b1468e03d537ed1b0b6, type: 2}
+  - dataName: Boss_GrandMaster_Base
+    sprites: {fileID: 11400000, guid: 94fc082999499b1468e03d537ed1b0b6, type: 2}

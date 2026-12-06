@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8fc495b46191ea745be101cdfcaf5c8a, type: 3}
+  m_Name: Serun
+  m_EditorClassIdentifier: Anathema::EnemySprites
+  poses:
+  - name: fan
+    sprite: {fileID: 21300000, guid: 4351b26c047bc5b4cab5a929600ad7dd, type: 3}
+  - name: hang
+    sprite: {fileID: 21300000, guid: 2d90e9f4cdf1589438ee30048f202f46, type: 3}
+  - name: hop
+    sprite: {fileID: 21300000, guid: 4ba90ef0336efdb47bfbc6175acdc004, type: 3}
+  - name: idle
+    sprite: {fileID: 21300000, guid: bea27eb09a33d884894967135e8d9a3b, type: 3}
+  - name: throw
+    sprite: {fileID: 21300000, guid: 3004ea1b7906d3c4f86f6278dc07121c, type: 3}
+  scale: 1
+  dataTint: 0
+  walkStride: 0.28

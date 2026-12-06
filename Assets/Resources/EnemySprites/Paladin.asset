@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8fc495b46191ea745be101cdfcaf5c8a, type: 3}
+  m_Name: Paladin
+  m_EditorClassIdentifier: Anathema::EnemySprites
+  poses:
+  - name: cast
+    sprite: {fileID: 21300000, guid: e06e636f4eee7084782f78811de65af6, type: 3}
+  - name: cast_windup
+    sprite: {fileID: 21300000, guid: 59ef6f8f8a772f84b9825d8a574ecb13, type: 3}
+  - name: crushed
+    sprite: {fileID: 21300000, guid: d9616ffe06b2ec54bb3bb216ecb54d6e, type: 3}
+  - name: dead
+    sprite: {fileID: 21300000, guid: 803c450a33f6a664bac5d2e233071928, type: 3}
+  - name: hurt
+    sprite: {fileID: 21300000, guid: 358c6d59b236c5246ac768f66795383c, type: 3}
+  - name: idle
+    sprite: {fileID: 21300000, guid: 182320ad72798874189957e8621c7daa, type: 3}
+  - name: launched
+    sprite: {fileID: 21300000, guid: 2298e2b612af9414f92b52b86e600f66, type: 3}
+  - name: mace_strike
+    sprite: {fileID: 21300000, guid: 4f9a722dc110a42408ea084103925ed5, type: 3}
+  - name: mace_windup
+    sprite: {fileID: 21300000, guid: 69c2a77c4418bd84482dcab0fa5b32a3, type: 3}
+  - name: pray
+    sprite: {fileID: 21300000, guid: 33f4a2d47dba83c46af0d9565118875b, type: 3}
+  - name: spot
+    sprite: {fileID: 21300000, guid: fe78b737499676b43ba448fdec846fa1, type: 3}
+  - name: stagger
+    sprite: {fileID: 21300000, guid: b7f8e92b98df74845b80dc32774ba900, type: 3}
+  - name: stunned
+    sprite: {fileID: 21300000, guid: 44aee9b3dcf21c0419dce032c1f28508, type: 3}
+  - name: tumble
+    sprite: {fileID: 21300000, guid: 07a2da1d54e018f4c91b0aca9f472900, type: 3}
+  - name: walk_a
+    sprite: {fileID: 21300000, guid: 19a3d672da0168942abf01873088e020, type: 3}
+  - name: walk_b
+    sprite: {fileID: 21300000, guid: 051674644b9573c43af74624ffbbb21d, type: 3}
+  scale: 1
+  dataTint: 0.35
+  walkStride: 0.28

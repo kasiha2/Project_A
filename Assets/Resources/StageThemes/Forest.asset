@@ -1,0 +1,111 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fc02b20eab9a502419224cb580e9667c, type: 3}
+  m_Name: Forest
+  m_EditorClassIdentifier: Anathema::StageTheme
+  groundTop: {fileID: 21300000, guid: ccf8efe9113997840ad98602e1f1f19f, type: 3}
+  groundFill: {fileID: 21300000, guid: 8968c5c87c7f05b488991dc3d8d7f97f, type: 3}
+  wallFill: {fileID: 21300000, guid: cc874a2efeb26614b9dd39b4616ba6f3, type: 3}
+  wallTop: {fileID: 21300000, guid: 6d7f6bce6c7a3674bafb70a2134a4651, type: 3}
+  platform: {fileID: 21300000, guid: a5ad405dfbed52c4ebe10c540479abb4, type: 3}
+  platformSlab: 0.45
+  weakFloor: {fileID: 21300000, guid: a5ad405dfbed52c4ebe10c540479abb4, type: 3}
+  weakFloorCracked: {fileID: 21300000, guid: d8999515c1219b54a9d5fef2e7860888, type: 3}
+  weakFloorSlab: 0.45
+  barricades:
+  - nameContains: 
+    intact: {fileID: 21300000, guid: 6dfeeaa6656bfe14b8a5892b08e9f119, type: 3}
+    cracked: {fileID: 21300000, guid: 4214226e68b81394c8c3112ae0555083, type: 3}
+    maxCrop: 0
+  - nameContains: Cave
+    intact: {fileID: 21300000, guid: 3463b89cf4b24c9418b52be2cf8625ae, type: 3}
+    cracked: {fileID: 21300000, guid: a0cedaa03f779a841b4edbb1c70f069a, type: 3}
+    maxCrop: 0.6
+  - nameContains: Yard
+    intact: {fileID: 21300000, guid: b1581a44a6e53ac48a9cbcd676de4434, type: 3}
+    cracked: {fileID: 21300000, guid: 1756b18ca0b0a014da7db684c18e85f9, type: 3}
+    maxCrop: 0.55
+  - nameContains: Shield
+    intact: {fileID: 21300000, guid: b1581a44a6e53ac48a9cbcd676de4434, type: 3}
+    cracked: {fileID: 21300000, guid: 1756b18ca0b0a014da7db684c18e85f9, type: 3}
+    maxCrop: 0.55
+  bgFar: {fileID: 21300000, guid: 1f9b71ed058ca9d4c9452d1508a9c3cb, type: 3}
+  bgMid: {fileID: 21300000, guid: 7bb44911729c4e24bbf0a93bb01d52be, type: 3}
+  midTint: {r: 0.42, g: 0.42, b: 0.46, a: 1}
+  farTint: {r: 0.8, g: 0.8, b: 0.85, a: 1}
+  cameraColor: {r: 0.06, g: 0.08, b: 0.08, a: 1}
+  midHeight: 2.4
+  midBottom: 1.3
+  posterCriminal: {fileID: 21300000, guid: cf331ed62315d254e91ca0c375fbffee, type: 3}
+  posterHero: {fileID: 21300000, guid: 3581b1feabb0495448fc6dfb153a0605, type: 3}
+  donationBox: {fileID: 21300000, guid: dd9db659f4f908e48b7387749bec694f, type: 3}
+  decor:
+  - name: House
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: HallBack
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Pillar
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Banner
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Throne
+    mode: 1
+    sprite: {fileID: 21300000, guid: f4e857d599dacb447b0af9893990048f, type: 3}
+    height: 1.6
+  - name: Tree
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Tent
+    mode: 0
+    sprite: {fileID: 0}
+    height: 0
+  - name: Keep
+    mode: 2
+    sprite: {fileID: 21300000, guid: 73c3d8124a2968040a40231ac305d166, type: 3}
+    height: 0
+  - name: CastleGate
+    mode: 1
+    sprite: {fileID: 21300000, guid: 50f32905278e3844fa2e3c74a7ea8196, type: 3}
+    height: 4.2
+  - name: MoatWater
+    mode: 2
+    sprite: {fileID: 21300000, guid: 17135b9f311f09d4cb273a010e7ad5b2, type: 3}
+    height: 0
+  - name: StallRoof
+    mode: 1
+    sprite: {fileID: 21300000, guid: d9986e0d05f38ac4ab04d237bd52dbdb, type: 3}
+    height: 2.2
+  - name: Candle
+    mode: 1
+    sprite: {fileID: 21300000, guid: 0e38c813bfcf7fb478cb2aa99c28fa7b, type: 3}
+    height: 1.5
+  - name: SealChains
+    mode: 1
+    sprite: {fileID: 21300000, guid: 8edfd04a62130664fa6261eb7f41375d, type: 3}
+    height: 1
+  - name: Torch
+    mode: 1
+    sprite: {fileID: 21300000, guid: 34bf943d715202644b236c1ace9a8aba, type: 3}
+    height: 1.4
+  - name: Loot
+    mode: 1
+    sprite: {fileID: 21300000, guid: fb63b1b87ebe3d9409f8c331ac55feb8, type: 3}
+    height: 1.2

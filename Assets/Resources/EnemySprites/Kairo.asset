@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8fc495b46191ea745be101cdfcaf5c8a, type: 3}
+  m_Name: Kairo
+  m_EditorClassIdentifier: Anathema::EnemySprites
+  poses:
+  - name: dash
+    sprite: {fileID: 21300000, guid: 86a930f01dace6f42a50dfae0e88f6b5, type: 3}
+  - name: dive
+    sprite: {fileID: 21300000, guid: f57d2f082ceaf2d48af5cb14b6c459d1, type: 3}
+  - name: finisher
+    sprite: {fileID: 21300000, guid: 2430d6194a2c4f749ab0f9dd83aa6111, type: 3}
+  - name: idle
+    sprite: {fileID: 21300000, guid: 4be14902f3dc209488f588425574aba7, type: 3}
+  - name: shadow
+    sprite: {fileID: 21300000, guid: 92de214f8db73ea4dbb9e8559fe3777d, type: 3}
+  - name: wall
+    sprite: {fileID: 21300000, guid: 2264a6008dbb31740abfb4b405b98895, type: 3}
+  scale: 1
+  dataTint: 0
+  walkStride: 0.28
