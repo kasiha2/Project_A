@@ -14,6 +14,25 @@ public class ChainRenderer
     readonly int order;
     Color color;
     int used, prevUsed;
+    Sprite linkSprite; // 있으면 도형 대신 사슬 고리 그림 (주인공 도끼 사슬)
+
+    /// <summary>고리를 그림으로 (원래 크기로 그리고, 번갈아 눕힌 고리는 납작하게).</summary>
+    public void SetLinkSprite(Sprite s, Color? tint = null)
+    {
+        linkSprite = s;
+        linkTint = tint ?? Color.white;
+        foreach (var l in links) if (l) { l.sprite = s; l.color = linkTint; }
+    }
+
+    Color linkTint = Color.white;
+    Color? outline;
+
+    /// <summary>어두운 배경에서 보이게 고리마다 밝은 테두리 (그림 고리일 때만, PropArt.Outline).</summary>
+    public void SetOutline(Color c)
+    {
+        outline = c;
+        foreach (var l in links) if (l) PropArt.Outline(l, c);
+    }
 
     public ChainRenderer(string name, Color color, Vector2 linkSize, float spacing, int order)
     {
@@ -46,6 +65,7 @@ public class ChainRenderer
         if (count <= 0) return;
         var rot = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
         Vector3 wide = new(linkSize.x, linkSize.y, 1f), narrow = new(linkSize.x * 0.8f, linkSize.y * 0.45f, 1f);
+        if (linkSprite) { wide = Vector3.one; narrow = new Vector3(0.85f, 0.55f, 1f); }
         for (int i = 0; i < count; i++)
         {
             int idx = used++;
@@ -53,6 +73,7 @@ public class ChainRenderer
             {
                 var sr = Effects.Quad(Vector2.zero, linkSize, color, order);
                 sr.name = "Link";
+                if (linkSprite) { sr.sprite = linkSprite; sr.color = linkTint; if (outline.HasValue) PropArt.Outline(sr, outline.Value); }
                 sr.transform.SetParent(root, true);
                 links.Add(sr);
             }

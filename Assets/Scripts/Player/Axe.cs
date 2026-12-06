@@ -11,6 +11,9 @@ public enum AxeState { Held, Flying, Stuck, Returning }
 /// - 사슬 경로(AxeChain, 관절 포함) 길이가 최대 사거리이며 관절 하나마다 jointBonusLength만큼 늘어난다. 끝까지 늘어나면 돌아온다.
 /// - 회수할 때는 사슬 경로를 거꾸로(도끼 → 관절들 → 손) 따라 돌아오며 경로상의 적을 친다.
 /// - 벽에 박히면 One-way 발판이 된다.
+/// - 방패병의 정면 방패에 맞으면 방패에 박힌다(StuckInShield). 방패병은 사슬에 묶여 주인공을 등지지 못하고,
+///   사슬 길이 밖으로 도망가지 못한다(EnemyMotor.Tether). 그래도 사슬이 끝까지 풀리면 도끼가 빠져 돌아온다.
+///   방패에 박힌 도끼는 발판이 아니라서 E는 반응하지 않고, Q는 방패로 돌진한다.
 /// </summary>
 [RequireComponent(typeof(AxeChainView))]
 public class Axe : MonoBehaviour
@@ -55,7 +58,12 @@ public class Axe : MonoBehaviour
     public Vector2 StuckNormal => stuckNormal;
     /// <summary>도끼가 박힌 벽/바닥의 콜라이더.</summary>
     public Collider2D StuckCollider { get; private set; }
-    public bool IsStuckInWall => State == AxeState.Stuck && Mathf.Abs(stuckNormal.x) > 0.5f;
+    public bool IsStuckInWall => State == AxeState.Stuck && !StuckEnemy && Mathf.Abs(stuckNormal.x) > 0.5f;
+    /// <summary>방패병의 방패에 박힌 경우 그 방패병 (아니면 null).</summary>
+    public Enemy StuckEnemy { get; private set; }
+    public bool StuckInShield => State == AxeState.Stuck && StuckEnemy;
+    [Tooltip("방패에 박힌 채 사슬이 이만큼(최대 길이 배율) 넘게 늘어나면 도끼가 빠져 돌아온다")]
+    public float shieldPullOutRatio = 1.05f;
 
     /// <summary>사슬 관절 (플레이어 쪽 → 도끼 쪽 순서).</summary>
     public IReadOnlyList<Vector2> Joints => chain.Joints;
@@ -86,6 +94,12 @@ public class Axe : MonoBehaviour
     AxeChainView chainView;
     Vector2 dir, stuckNormal;
     float flightTime;
+    float returnTime;   // 돌아오는 중인 시간 (안전장치: 오래 걸리면 손으로)
+    float buriedTime;   // 지형 속에 묻혀 있는 시간 (안전장치)
+
+    // ── 안전장치 (2026-12-01 피드백: 도끼가 지형 사이에 끼어 돌아오지도 박히지도 못했다, 재현은 못 함) ──
+    const float MaxReturnTime = 2f;   // 이보다 오래 돌아오고 있으면 손으로 바로 돌아온다
+    const float MaxBuriedTime = 0.25f; // 날거나 박힌 채 이만큼 지형 속에 묻혀 있으면 회수
     readonly HashSet<Component> hitSet = new();
 
     void Awake()
@@ -114,8 +128,17 @@ public class Axe : MonoBehaviour
                 break;
             case AxeState.Flying:
                 Fly(dt);
+                CheckBuried(dt);
+                break;
+            case AxeState.Stuck:
+                if (StuckEnemy) FollowShield();
+                // 박힌 곳이 사라졌다 (부서지는 벽, 약한 바닥 등): 허공에 떠 있지 않고 돌아온다
+                else if (!StuckCollider || !StuckCollider.enabled || !StuckCollider.gameObject.activeInHierarchy) { Recall(); break; }
+                CheckBuried(dt);
                 break;
             case AxeState.Returning:
+                returnTime += dt;
+                if (returnTime > MaxReturnTime) { Catch(); break; }
                 Return(dt);
                 break;
         }
@@ -139,10 +162,31 @@ public class Axe : MonoBehaviour
         platform.enabled = false;
     }
 
+    /// <summary>도끼 한가운데가 단단한 지형 속에 잠시 이상 들어가 있으면 회수한다 (정상적으로 박히면 가운데는 표면에 있다).</summary>
+    void CheckBuried(float dt)
+    {
+        if (State == AxeState.Stuck && StuckEnemy) { buriedTime = 0f; return; }
+        bool buried = false;
+        int n = Phys.OverlapCircle(transform.position, 0.05f, groundMask);
+        for (int i = 0; i < n; i++)
+        {
+            var c = Phys.Overlaps[i];
+            if (c.isTrigger || c.usedByEffector) continue;
+            // 정상적으로 박히면 도끼 가운데는 표면에서 반지름만큼 바깥이라 아무것과도 겹치지 않는다
+            buried = true;
+            break;
+        }
+        buriedTime = buried ? buriedTime + dt : 0f;
+        if (buriedTime > MaxBuriedTime) Recall();
+    }
+
     public void Recall()
     {
         if (State != AxeState.Flying && State != AxeState.Stuck) return;
+        ReleaseShield();
         State = AxeState.Returning;
+        returnTime = 0f;
+        buriedTime = 0f;
         hitSet.Clear();
         platform.enabled = false;
     }
@@ -150,6 +194,7 @@ public class Axe : MonoBehaviour
     /// <summary>주인공이 도끼 위치에 도착해 바로 손에 쥔다.</summary>
     public void Catch()
     {
+        ReleaseShield();
         State = AxeState.Held;
         platform.enabled = false;
         hitSet.Clear();
@@ -186,7 +231,11 @@ public class Axe : MonoBehaviour
         {
             transform.position = wall.centroid;
             HitAlong(wall.centroid, dir);
-            Stick(wall.normal, wall.collider);
+            if (State == AxeState.Flying)
+            {
+                if (Frozen) Bounce(wall.centroid); // 서리: 언 날은 박히지 않고 튕긴다
+                else Stick(wall.normal, wall.collider); // 방패에 먼저 박혔으면 그대로
+            }
             return;
         }
 
@@ -194,9 +243,20 @@ public class Axe : MonoBehaviour
         transform.position = pos;
         visual.Rotate(0f, 0f, -spinSpeed * dt * Mathf.Sign(dir.x == 0 ? 1 : dir.x));
         HitAlong(pos, dir);
+        if (State != AxeState.Flying) return; // 방패에 박혔다
 
         // 사슬이 끝까지 풀리면 돌아온다 (관절을 따라 잰 길이, 관절마다 사거리 보너스)
         if (PathLength >= MaxChainLength) Recall();
+    }
+
+    /// <summary>서리 디버프: 도끼 날이 얼어 벽이나 방패에 박히지 않는다.</summary>
+    public bool Frozen { get; set; }
+
+    void Bounce(Vector2 point)
+    {
+        Effects.Debris(new Bounds(point, new Vector3(0.5f, 0.5f, 0f)), new Color(0.75f, 0.9f, 1f), 6, Vector2.up * 2f, 0.4f);
+        CameraRig.Shake(0.05f, 0.06f);
+        Recall();
     }
 
     void Stick(Vector2 normal, Collider2D surface)
@@ -211,6 +271,46 @@ public class Axe : MonoBehaviour
             platform.enabled = true;
         }
         CameraRig.Shake(0.08f, 0.08f);
+    }
+
+    void StickInShield(Enemy e)
+    {
+        State = AxeState.Stuck;
+        StuckEnemy = e;
+        StuckCollider = e.Col;
+        e.FacingLocked = true;
+        e.FacingX = owner.transform.position.x > e.transform.position.x ? 1 : -1; // 주인공을 마주 본다
+        stuckNormal = new Vector2(e.FacingX, 0f);
+        platform.enabled = false;
+        transform.position = e.Shield.FacePoint;
+        visual.up = -stuckNormal;
+        e.Shield.Clang(e.Shield.FacePoint, 1.2f);
+        CameraRig.Shake(0.12f, 0.1f);
+    }
+
+    /// <summary>방패에 박힌 채: 방패를 따라 움직이고, 방패병을 사슬로 묶는다.</summary>
+    void FollowShield()
+    {
+        var e = StuckEnemy;
+        if (!e || !e.Alive || !e.Shield || !e.Shield.Intact || !e.gameObject.activeInHierarchy)
+        {
+            Recall(); // 방패가 갈라졌거나 방패병이 쓰러졌다
+            return;
+        }
+        int toPlayer = owner.transform.position.x > e.transform.position.x ? 1 : -1;
+        e.FacingX = toPlayer; // 주인공을 등지지 못한다
+        stuckNormal = new Vector2(toPlayer, 0f);
+        transform.position = e.Shield.FacePoint;
+        visual.up = -stuckNormal;
+        float ratio = PathLength / Mathf.Max(0.01f, MaxChainLength);
+        e.Motor.Tether(ratio, -toPlayer);
+        if (ratio > shieldPullOutRatio) Recall(); // 사슬이 끝까지 풀렸다: 도끼가 빠진다
+    }
+
+    void ReleaseShield()
+    {
+        if (StuckEnemy) StuckEnemy.FacingLocked = false;
+        StuckEnemy = null;
     }
 
     /// <summary>사슬 경로를 거꾸로 따라 돌아온다 (도끼 → 관절들 → 손).</summary>
@@ -255,6 +355,13 @@ public class Axe : MonoBehaviour
             if (target == null || target is Breakable) continue;
             var comp = (Component)target;
             if (!hitSet.Add(comp)) continue;
+            // 날아가다 방패병의 정면 방패에 맞으면 방패에 박힌다 (데미지 없음)
+            if (State == AxeState.Flying && target is Enemy shieldBearer && shieldBearer.Shield && shieldBearer.Shield.Faces(pos))
+            {
+                if (Frozen) Bounce(pos);
+                else StickInShield(shieldBearer);
+                return;
+            }
 
             // 도끼가 움직이는 방향으로 낮게 밀어낸다
             float side = Mathf.Abs(travelDir.x) > 0.05f ? Mathf.Sign(travelDir.x) : owner.Facing;

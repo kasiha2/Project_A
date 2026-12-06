@@ -32,6 +32,15 @@ public static class Effects
         return sr;
     }
 
+    /// <summary>공격 판정 상자를 보여 줄지 (개발용). 끄면 Hitbox는 아무것도 그리지 않는다.</summary>
+    public static bool ShowHitboxes = false;
+
+    /// <summary>공격 판정 범위 (개발용 표시, ShowHitboxes일 때만).</summary>
+    public static void Hitbox(Vector2 pos, Vector2 size, Color color, float life, float angle = 0f)
+    {
+        if (ShowHitboxes) Flash(pos, size, color, life, angle);
+    }
+
     /// <summary>공격 판정 범위 등을 잠깐 보여 준다.</summary>
     public static void Flash(Vector2 pos, Vector2 size, Color color, float life, float angle = 0f)
     {
@@ -144,6 +153,29 @@ public static class Effects
         }
     }
 
+    /// <summary>
+    /// 연기 덩어리 그림 (21): 연막, 실명. 그림이 없으면 어두운 파편. 천천히 떠오르며 커지다 옅어진다.
+    /// </summary>
+    public static void SmokePuffs(Vector2 at, int count, float spread = 1.2f)
+    {
+        var big = PropArt.Get("fx_smoke");
+        var small = PropArt.Get("fx_smoke_small");
+        if (!big)
+        {
+            Debris(new Bounds(at, new Vector3(1.5f, 1.2f, 0f)), new Color(0.15f, 0.15f, 0.17f, 0.8f), count, Vector2.up * 2f, 0.6f);
+            return;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            bool b = i % 3 == 0;
+            Vector2 p = at + Random.insideUnitCircle * spread;
+            float s = Random.Range(0.7f, 1.1f) * (b ? 1f : 1.4f);
+            FxPiece.Spawn(p, new Vector2(s, s), new Color(0.85f, 0.85f, 0.9f, 0.9f), 13, Random.Range(-20f, 20f)).Art(b ? big : small)
+                .Fade(Random.Range(0.9f, 1.5f), new Vector3(s * 1.6f, s * 1.6f, 1f))
+                .MoveTo(p + new Vector2(Random.Range(-0.8f, 0.8f), Random.Range(0.6f, 1.6f)));
+        }
+    }
+
     /// <summary>무거운 착지의 흙먼지: 발밑에서 양옆으로 낮게 깔리며 퍼진다. strength 0~1.</summary>
     public static void Dust(Vector2 feet, float strength, Color color)
     {
@@ -188,6 +220,7 @@ public class FxPiece : MonoBehaviour
             p.sr.sprite = Effects.Square;
         }
         var tr = p.transform;
+        p.sr.sprite = Effects.Square; // 그림을 쓴 조각이 풀로 돌아왔을 수 있다
         tr.SetPositionAndRotation(pos, Quaternion.Euler(0f, 0f, angle));
         tr.localScale = new Vector3(size.x, size.y, 1f);
         p.sr.color = color;
@@ -207,6 +240,13 @@ public class FxPiece : MonoBehaviour
         life = Mathf.Max(0.01f, lifeTime);
         scaling = targetScale.HasValue;
         if (scaling) endScale = targetScale.Value;
+        return this;
+    }
+
+    /// <summary>사각형 대신 그림 (크기는 Spawn의 size가 그림 배율이 된다).</summary>
+    public FxPiece Art(Sprite s)
+    {
+        if (s) sr.sprite = s;
         return this;
     }
 

@@ -53,8 +53,19 @@ public static class UiKit
         {
             if (box != null) return box;
             box = Make(26, FontStyle.Normal, new Color(0.9f, 0.88f, 0.84f), TextAnchor.UpperLeft);
-            box.normal.background = Solid(new Color(0f, 0f, 0f, 0.6f));
-            box.padding = new RectOffset(18, 18, 14, 14);
+            var panel = Art("panel");
+            if (panel)
+            {
+                // 쇠판 창 (글자 상자 크기에 맞춰 늘어난다)
+                box.normal.background = panel;
+                box.border = Border("panel");
+                box.padding = new RectOffset(34, 34, 28, 28);
+            }
+            else
+            {
+                box.normal.background = Solid(new Color(0f, 0f, 0f, 0.6f));
+                box.padding = new RectOffset(18, 18, 14, 14);
+            }
             return box;
         }
     }
@@ -78,6 +89,119 @@ public static class UiKit
         GUI.color = old;
     }
 
+    // ---------- 그림 UI (Resources/UI, Tools/sprite_pipeline.py ui) ----------
+    // 그림 1픽셀 = 1080p 기준 3픽셀로 늘려 둔 텍스처를 GUIStyle.border로 9-slice 해서 그린다. 그림이 없으면 예전 사각형.
+
+    static readonly System.Collections.Generic.Dictionary<string, GUIStyle> frames = new();
+    static readonly System.Collections.Generic.Dictionary<string, Texture2D> textures = new();
+
+    /// <summary>UI 그림 (없으면 null).</summary>
+    public static Texture2D Art(string name)
+    {
+        if (!textures.TryGetValue(name, out var t))
+        {
+            t = Resources.Load<Texture2D>("UI/" + name);
+            if (t) t.filterMode = FilterMode.Point;
+            textures[name] = t;
+        }
+        return t;
+    }
+
+    /// <summary>9-slice 테두리 (텍스처 픽셀, 3의 배수 = 그림 픽셀 단위).</summary>
+    static RectOffset Border(string name) => name switch
+    {
+        "button" or "button_sel" => new RectOffset(24, 24, 24, 24),
+        "panel" => new RectOffset(30, 30, 30, 30),
+        "dialog" => new RectOffset(27, 27, 27, 27),
+        "header" => new RectOffset(21, 21, 12, 12),
+        "track" => new RectOffset(15, 15, 12, 12),
+        "boss_frame" => new RectOffset(18, 18, 15, 15),
+        "key" => new RectOffset(24, 24, 24, 24),
+        "key_wait" => new RectOffset(33, 33, 33, 33),
+        "fill" or "boss_fill" => new RectOffset(3, 3, 3, 3),
+        _ => new RectOffset(0, 0, 0, 0),
+    };
+
+    static GUIStyle FrameStyle(string name)
+    {
+        if (frames.TryGetValue(name, out var st)) return st;
+        var tex = Art(name);
+        st = tex ? new GUIStyle { normal = { background = tex }, border = Border(name) } : null;
+        frames[name] = st;
+        return st;
+    }
+
+    /// <summary>
+    /// 그림 틀을 r에 맞춰 늘려 그린다. r이 테두리보다 낮으면 틀 전체를 줄여서(테두리도 같이) 그린다.
+    /// 그림이 없으면 false (부르는 쪽에서 예전 방식으로).
+    /// </summary>
+    public static bool Frame(Rect r, string name, Color? tint = null)
+    {
+        var st = FrameStyle(name);
+        if (st == null) return false;
+        if (Event.current.type != EventType.Repaint) return true;
+        var b = st.border;
+        float s = Mathf.Min(1f, r.height / Mathf.Max(1f, b.vertical + 6f), r.width / Mathf.Max(1f, b.horizontal + 6f));
+        var oldM = GUI.matrix;
+        var oldC = GUI.color;
+        if (tint.HasValue) GUI.color = tint.Value;
+        if (s < 1f)
+        {
+            GUIUtility.ScaleAroundPivot(new Vector2(s, s), r.position);
+            r = new Rect(r.x, r.y, r.width / s, r.height / s);
+        }
+        st.Draw(r, false, false, false, false);
+        GUI.matrix = oldM;
+        GUI.color = oldC;
+        return true;
+    }
+
+    /// <summary>그림을 원래 크기 × scale로, center를 가운데로 그린다. flip이면 좌우 반전.</summary>
+    public static bool Icon(Vector2 center, string name, float scale = 1f, bool flip = false)
+    {
+        var tex = Art(name);
+        if (!tex) return false;
+        if (Event.current.type != EventType.Repaint) return true;
+        float w = tex.width * scale, h = tex.height * scale;
+        GUI.DrawTextureWithTexCoords(new Rect(center.x - w * 0.5f, center.y - h * 0.5f, w, h), tex,
+            flip ? new Rect(1f, 0f, -1f, 1f) : new Rect(0f, 0f, 1f, 1f));
+        return true;
+    }
+
+    /// <summary>창 바탕 (그림이 없으면 반투명 검정).</summary>
+    public static void Panel(Rect r, float fallbackAlpha = 0.72f)
+    {
+        if (!Frame(r, "panel")) Fill(r, new Color(0f, 0f, 0f, fallbackAlpha));
+    }
+
+    /// <summary>선택된 줄 표시 (그림이 없으면 붉은 띠).</summary>
+    public static void Highlight(Rect r)
+    {
+        if (!Frame(r, "button_sel")) Fill(r, new Color(0.55f, 0.08f, 0.08f, 0.45f));
+    }
+
+    /// <summary>창 제목: 판 위에 글자.</summary>
+    public static void Header(float y, float h, string text, GUIStyle style)
+    {
+        float tw = style.CalcSize(new GUIContent(text)).x + 120f;
+        Frame(new Rect(Width * 0.5f - tw * 0.5f, y, tw, h), "header");
+        Label(y, h, text, style);
+    }
+
+    /// <summary>막대 (수장 체력 등): 틀과 채움. ratio 0~1.</summary>
+    public static void Bar(Rect r, float ratio, Color fill, string frame = "boss_frame", string fillArt = "boss_fill")
+    {
+        if (Frame(r, frame))
+        {
+            float padX = Mathf.Round(r.height * 0.36f), padY = Mathf.Round(r.height * 0.3f);
+            var inner = new Rect(r.x + padX, r.y + padY, (r.width - padX * 2f) * Mathf.Clamp01(ratio), r.height - padY * 2f);
+            if (inner.width > 1f && !Frame(inner, fillArt, fill)) Fill(inner, fill);
+            return;
+        }
+        Fill(r, new Color(0f, 0f, 0f, 0.7f));
+        Fill(new Rect(r.x + 2f, r.y + 2f, (r.width - 4f) * Mathf.Clamp01(ratio), r.height - 4f), fill);
+    }
+
     /// <summary>화면 전체를 덮는 어두운 막.</summary>
     public static void Dim(float alpha) => Fill(new Rect(0f, 0f, Width, RefHeight), new Color(0f, 0f, 0f, alpha));
 
@@ -98,12 +222,36 @@ public static class UiKit
             else if (e.keyCode is KeyCode.S or KeyCode.DownArrow) { selected = (selected + 1) % items.Length; e.Use(); }
             else if (e.keyCode is KeyCode.Return or KeyCode.KeypadEnter or KeyCode.Space) { chosen = selected; e.Use(); }
         }
+        bool art = Art("button");
+        // 가장 긴 항목에 맞춰 폭을 넓힌다 (선택 표시 포함, 화면 폭 안에서)
+        float w = art ? 440f : 600f;
+        foreach (var it in items) w = Mathf.Max(w, ItemSelected.CalcSize(new GUIContent("<  " + it + "  >")).x + (art ? 170f : 60f));
+        w = Mathf.Min(w, Width - 40f);
         for (int i = 0; i < items.Length; i++)
         {
-            var r = new Rect(Width * 0.5f - 300f, top + i * lineHeight, 600f, lineHeight);
+            var r = new Rect(Width * 0.5f - w * 0.5f, top + i * lineHeight, w, lineHeight);
             if (e.type == EventType.MouseMove && r.Contains(e.mousePosition)) selected = i;
             bool sel = i == selected;
-            if (sel) Fill(new Rect(r.x + 120f, r.y + 8f, r.width - 240f, r.height - 16f), new Color(0.55f, 0.08f, 0.08f, 0.45f));
+            if (art)
+            {
+                // 쇠판 버튼. 고른 것은 붉게 빛나고 양옆에 도끼
+                var plate = new Rect(r.x, r.y + 4f, r.width, r.height - 8f);
+                Frame(plate, sel ? "button_sel" : "button");
+                if (sel)
+                {
+                    float tw = ItemSelected.CalcSize(new GUIContent(items[i])).x;
+                    float cy = r.center.y, gap = tw * 0.5f + 44f;
+                    Icon(new Vector2(r.center.x - gap, cy), "cursor", 0.75f, true);
+                    Icon(new Vector2(r.center.x + gap, cy), "cursor", 0.75f);
+                }
+                if (GUI.Button(r, items[i], sel ? ItemSelected : Item)) { selected = i; chosen = i; }
+                continue;
+            }
+            if (sel)
+            {
+                float tw = ItemSelected.CalcSize(new GUIContent("<  " + items[i] + "  >")).x;
+                Fill(new Rect(Width * 0.5f - tw * 0.5f, r.y + 8f, tw, r.height - 16f), new Color(0.55f, 0.08f, 0.08f, 0.45f));
+            }
             if (GUI.Button(r, sel ? "<  " + items[i] + "  >" : items[i], sel ? ItemSelected : Item)) { selected = i; chosen = i; }
         }
         return chosen;

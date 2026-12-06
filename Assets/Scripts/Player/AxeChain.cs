@@ -14,6 +14,20 @@ public class AxeChain
 
     public AxeChain(LayerMask groundMask) => this.groundMask = groundMask;
 
+    /// <summary>
+    /// 관절 상한 (2026-12-01): 두 지형이 맞붙은 이음매(망루가 성벽 위에 얹힌 곳 등)에서 두 모서리를 번갈아 끝없이 추가해
+    /// 관절이 수천 개로 불어났고, 회수할 때 그 관절을 하나씩 되밟느라 도끼가 한참 멈춰 있었다.
+    /// </summary>
+    const int MaxJoints = 6;
+
+    /// <summary>새 관절로 쓸 수 있는 모서리인가: 이미 있는 관절이 아니고, 다른 지형 속에 들어가 있지 않고, 상한 안.</summary>
+    bool CanAdd(Vector2 corner)
+    {
+        if (joints.Count >= MaxJoints) return false;
+        foreach (var j in joints) if ((j - corner).sqrMagnitude < 0.01f) return false;
+        return !Phys.PointInSolid(corner, groundMask);
+    }
+
     public IReadOnlyList<Vector2> Joints => joints;
     public int Count => joints.Count;
     public Collider2D ColliderAt(int i) => jointColliders[i];
@@ -85,7 +99,7 @@ public class AxeChain
             var hit = LineBlocked(from, axePos);
             if (!hit.collider) break;
             Vector2 corner = NearestCorner(hit.collider, hit.point);
-            if (joints.Count > 0 && (joints[^1] - corner).sqrMagnitude < 0.01f) break;
+            if (!CanAdd(corner)) break;
             joints.Add(corner);
             jointColliders.Add(hit.collider);
         }
@@ -96,7 +110,7 @@ public class AxeChain
             var hit = LineBlocked(hand, to);
             if (!hit.collider) break;
             Vector2 corner = NearestCorner(hit.collider, hit.point);
-            if (joints.Count > 0 && (joints[0] - corner).sqrMagnitude < 0.01f) break;
+            if (!CanAdd(corner)) break;
             joints.Insert(0, corner);
             jointColliders.Insert(0, hit.collider);
         }
