@@ -43,3 +43,10 @@ crashlytics-build.properties
 /ClaudeWorkingSpace/**/*.jpeg
 /ClaudeWorkingSpace/**/*.gif
 /ClaudeWorkingSpace/**/*.mp4
+
+# 제출하지 않는 파일
+/UpgradeLog.htm
+/Assets/InitTestScene*.unity
+/Assets/InitTestScene*.unity.meta
+__pycache__/
+/*.docx
