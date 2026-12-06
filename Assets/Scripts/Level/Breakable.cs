@@ -100,6 +100,7 @@ public class Breakable : MonoBehaviour, IHittable
         var col = GetComponent<Collider2D>();
         Bounds b = col ? col.bounds : new Bounds(transform.position, Vector3.one);
         CameraRig.Shake(0.12f, 0.1f);
+        Sfx.Play("land", 0.8f, 0.8f);
         Bumped?.Invoke();
         Effects.Dust(new Vector2(Mathf.Clamp(point.x, b.min.x, b.max.x), b.min.y), 0.5f, new Color(debrisColor.r, debrisColor.g, debrisColor.b, 0.6f));
         if (cracks.Count < 40)
@@ -117,6 +118,7 @@ public class Breakable : MonoBehaviour, IHittable
             return;
         }
         Effects.Debris(b, debrisColor, debrisCount);
+        Sfx.Play("wood_break");
         Effects.Smoke(b.center, Mathf.Min(2f, Mathf.Max(b.size.x, b.size.y) * 0.6f), 3);
         CameraRig.Shake(0.35f, 0.25f);
         CameraRig.HitStop(0.06f);

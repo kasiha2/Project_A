@@ -214,7 +214,7 @@ public static class UiKit
     /// </summary>
     public static int Menu(string[] items, ref int selected, float top, float lineHeight = 70f)
     {
-        int chosen = -1;
+        int chosen = -1, before = selected;
         var e = Event.current;
         if (e.type == EventType.KeyDown)
         {
@@ -254,6 +254,8 @@ public static class UiKit
             }
             if (GUI.Button(r, sel ? "<  " + items[i] + "  >" : items[i], sel ? ItemSelected : Item)) { selected = i; chosen = i; }
         }
+        if (chosen >= 0) Sfx.Play("ui_select", 0.6f, 1f, 0f);
+        else if (selected != before) Sfx.Play("ui_move", 0.5f, 1f, 0f);
         return chosen;
     }
 

@@ -215,6 +215,7 @@ public class PlayerMelee : PlayerAbility
         // 공격이 나가는 순간 무게와 관성으로 몸이 앞으로 쏠린다 (걸으며 쳤다면 원래 이동 속도의 일부가 더해진다)
         float forward = Mathf.Max(rb.linearVelocity.x * Facing, a.lunge + entrySpeed * attackMomentumCarry);
         rb.linearVelocity = new Vector2(Facing * forward, rb.linearVelocity.y);
+        Sfx.Play(HeavyStrike ? "swing_heavy" : "swing", 0.8f);
         DoHit(a);
     }
 

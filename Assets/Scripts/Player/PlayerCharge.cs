@@ -166,6 +166,7 @@ public class PlayerCharge : PlayerAbility
     /// <summary>부서지지 않는 벽에 부딪힘: 휘말린 적은 한꺼번에 압사, 몸은 벽에 박힌다.</summary>
     void WallImpact(float wallDist, float impactSpeed, Collider2D wall)
     {
+        Sfx.Play("wall_crash");
         rb.position += new Vector2(dir * wallDist, 0f); // 벽 표면에 딱 붙인다
         Bounds b = col.bounds;
         Vector2 point = new(b.center.x + dir * b.extents.x, b.center.y);

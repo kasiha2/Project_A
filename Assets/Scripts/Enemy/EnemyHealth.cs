@@ -82,6 +82,7 @@ public class EnemyHealth : MonoBehaviour
         }
 
         alive = false;
+        if (!crushed) Sfx.Play("enemy_die", 0.6f);
         AnyDied?.Invoke(self, crushed);
         view.SetVisible(false);
         self.Motor.Deactivate();

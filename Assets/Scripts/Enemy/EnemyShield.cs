@@ -106,6 +106,7 @@ public class EnemyShield : MonoBehaviour
         Effects.HitMark(point, new Vector2(self.FacingX, 0.3f), 1.5f * strength, new Color(0.75f, 0.9f, 1f, 1f));
         CameraRig.Shake(0.08f * strength, 0.08f);
         CameraRig.HitStop(0.03f * strength);
+        Sfx.Play("clang", 0.8f);
         flashTimer = 0.06f;
     }
 

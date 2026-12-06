@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>
 /// 설정 (PlayerPrefs에 저장, 다음 실행에도 남는다): 화면 모드, 해상도, 수직 동기화, 음량(전체·음악·효과음), 화면 흔들림, 구간 안내.
 /// 게임을 켤 때 한 번 적용하고, 설정 화면(SettingsMenu)에서 바꿀 때마다 저장·적용한다.
-/// 음악·효과음 음량은 소리가 들어오면 SoundBus 같은 쪽이 읽는다 (지금은 전체 음량만 AudioListener에 건다).
+/// 음악·효과음 음량은 Sfx가 읽는다 (전체 음량은 AudioListener).
 /// </summary>
 public static class GameSettings
 {

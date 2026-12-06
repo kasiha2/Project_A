@@ -67,6 +67,7 @@ public class PlayerMotor : PlayerAbility
             // 착지: 내려찍기 / 높은 곳에서 떨어진 충격파
             P.Slam.OnLand(Mathf.Max(0f, ApexY - transform.position.y), MaxFallSpeed);
             P.View.Land(MaxFallSpeed);
+            Sfx.Play("land", 0.5f);
             ResetAirTracking();
         }
         if (!now && Grounded) ApexY = transform.position.y; // 땅을 떠난 순간부터 최고점 추적

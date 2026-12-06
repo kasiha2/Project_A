@@ -69,6 +69,7 @@ public class CoinPickup : MonoBehaviour
             if (to.magnitude < PickRange)
             {
                 PlayerProgress.AddCoins(1);
+                Sfx.Play("coin", 0.5f, 1f, 0.1f);
                 Destroy(gameObject);
                 return;
             }

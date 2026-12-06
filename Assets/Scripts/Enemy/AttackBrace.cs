@@ -91,6 +91,7 @@ public class AttackBrace : MonoBehaviour
         progress = -1f;
         cueTime = cueTimer = Mathf.Max(0.05f, duration);
         side = sideX;
+        Sfx.Play("brace", 0.5f, 1f, 0f); // 패링 타이밍 신호 (번쩍임과 함께)
     }
 
     public void Hide()

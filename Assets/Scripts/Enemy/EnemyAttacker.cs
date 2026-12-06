@@ -174,6 +174,7 @@ public class EnemyAttacker : MonoBehaviour
         var player = PlayerController.Current;
         self.telegraph = 0f;
         if (brace) brace.Hide();
+        Sfx.Play(kind == Kind.Ranged ? "bow" : "enemy_swing", 0.6f);
         if (!player) return;
         if (kind == Kind.Melee)
         {

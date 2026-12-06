@@ -95,6 +95,7 @@ public class Enemy : MonoBehaviour, IHittable
         View.Flash(knock);
         // 히트 마크: 공격과 몸이 겹친 자리에서 (桜井 #130)
         if (damage > 0) Effects.HitMark(Col.ClosestPoint(hit.point), hit.knockback, damage);
+        if (damage > 0) Sfx.Play(damage >= 3 || hit.charged ? "hit_heavy" : "hit");
         if (Health.Hp <= 0) Health.Kill(false, 0);
     }
 
@@ -119,6 +120,7 @@ public class Enemy : MonoBehaviour, IHittable
     public void Crush(int dirX, bool solo = true)
     {
         if (!Alive) return;
+        Sfx.Play(data && data.crushDamage > 0 ? "hit_heavy" : "crush");
         if (data && data.crushDamage > 0)
         {
             Motor.EndFlight();

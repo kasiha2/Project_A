@@ -100,7 +100,7 @@ public class DebuffManager : PlayerAbility
         active.Add(debuff);
         P.Modifiers.Add(debuff);
         debuff.OnApply(ctx);
-        if (!debuff.Removed) CameraRig.Shake(0.15f, 0.12f);
+        if (!debuff.Removed) { CameraRig.Shake(0.15f, 0.12f); Sfx.Play("debuff", 0.8f); }
         Evaluate();
         return debuff;
     }
@@ -108,6 +108,7 @@ public class DebuffManager : PlayerAbility
     public void Remove(Debuff d)
     {
         if (!active.Remove(d)) return;
+        if (!Sealed) Sfx.Play("release", 0.7f);
         P.Modifiers.Remove(d);
         d.MarkRemoved();
         d.OnRemove();
@@ -198,6 +199,7 @@ public class DebuffManager : PlayerAbility
         CameraRig.ScreenFlash(1f);
         CameraRig.Shake(0.4f, 0.5f);
         seal.PlaySeal();
+        Sfx.Play("sealed");
         WorldText.Say(SealReason, (Vector2)transform.position + new Vector2(0f, 2.8f), new Color(0.85f, 0.75f, 1f), sealRestartDelay, 0.6f);
         yield return new WaitForSeconds(sealRestartDelay);
         if (!autoRestart) yield break;

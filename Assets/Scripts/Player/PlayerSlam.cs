@@ -123,6 +123,7 @@ public class PlayerSlam : PlayerAbility
     void Shockwave(float radius, HitType type, float dropHeight)
     {
         bool slam = type == HitType.Slam;
+        Sfx.Play(slam ? "slam" : "land", slam ? Mathf.Clamp(0.5f + dropHeight * 0.12f, 0.5f, 1f) : 0.8f);
         Vector2 c = new(transform.position.x, col.bounds.min.y);
         hitSet.Clear();
         int n = Phys.OverlapCircle(c, radius, P.hittableMask);

@@ -153,6 +153,7 @@ public class Axe : MonoBehaviour
     public void Throw(Vector2 origin, Vector2 direction)
     {
         State = AxeState.Flying;
+        Sfx.Play("axe_throw", 0.8f);
         transform.position = origin;
         dir = direction.normalized;
         flightTime = 0f;
@@ -195,6 +196,7 @@ public class Axe : MonoBehaviour
     public void Catch()
     {
         ReleaseShield();
+        if (State != AxeState.Held) Sfx.Play("axe_catch", 0.6f);
         State = AxeState.Held;
         platform.enabled = false;
         hitSet.Clear();
@@ -262,6 +264,7 @@ public class Axe : MonoBehaviour
     void Stick(Vector2 normal, Collider2D surface)
     {
         State = AxeState.Stuck;
+        Sfx.Play("axe_stick");
         stuckNormal = normal;
         StuckCollider = surface;
         visual.up = -normal; // 날이 벽 쪽, 자루가 바깥으로 나오게
@@ -276,6 +279,7 @@ public class Axe : MonoBehaviour
     void StickInShield(Enemy e)
     {
         State = AxeState.Stuck;
+        Sfx.Play("clang");
         StuckEnemy = e;
         StuckCollider = e.Col;
         e.FacingLocked = true;

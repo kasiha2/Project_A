@@ -116,6 +116,7 @@ public class PlayerShield : PlayerAbility, IPlayerModifier
     public DefenseResult ReceiveAttack(EnemyAttack atk)
     {
         var result = Resolve(atk);
+        Sfx.Play(result switch { DefenseResult.Parried => "parry", DefenseResult.Guarded => "guard", _ => "hurt" });
         Defended?.Invoke(atk, result);
         return result;
     }

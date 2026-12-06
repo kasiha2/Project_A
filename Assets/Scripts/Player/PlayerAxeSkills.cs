@@ -68,6 +68,7 @@ public class PlayerAxeSkills : PlayerAbility
     void YankKick(Vector2 dir)
     {
         yanked = true;
+        Sfx.Play("chain_yank");
         CameraRig.Shake(0.18f, 0.12f);
         CameraRig.HitStop(0.03f);
         if (Mathf.Abs(dir.x) > 0.05f) P.SetFacing(dir.x > 0f ? 1 : -1);
@@ -342,6 +343,7 @@ public class PlayerAxeSkills : PlayerAbility
     /// </summary>
     void WallImpact()
     {
+        Sfx.Play("wall_crash");
         int dirX = -dashNormal.x >= 0f ? 1 : -1; // 벽 쪽 방향
         Vector2 dashDir = -dashNormal;
         Vector2 point = axe.transform.position;
