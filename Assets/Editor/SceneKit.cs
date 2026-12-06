@@ -507,8 +507,14 @@ public static class SceneKit
         noFriction = EnsureNoFriction();
     }
 
+    /// <summary>
+    /// 스테이지 카메라 세로 칸 수의 절반 (2026-12-06 초안): 1칸 32px, 960×540 기준이면 세로 약 17칸.
+    /// 시험 필드(Prototype)는 예전 14칸(7) 그대로.
+    /// </summary>
+    public const float StageOrthoSize = 8.5f;
+
     /// <summary>전역 2D 조명과 직교 카메라(CameraRig).</summary>
-    public static CameraRig CreateCameraAndLight(Color background, float orthoSize = 7f)
+    public static CameraRig CreateCameraAndLight(Color background, float orthoSize = StageOrthoSize)
     {
         var lightGo = new GameObject("Global Light 2D");
         var light = lightGo.AddComponent<UnityEngine.Rendering.Universal.Light2D>();

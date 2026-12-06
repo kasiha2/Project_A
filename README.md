@@ -20,6 +20,7 @@ Unity 2D 사이드뷰 액션 플랫포머. 강남대학교 게임프로그래밍
 1. Unity **6000.6.0f1** (Unity 6.6)로 프로젝트 폴더를 연다. 패키지는 처음 열 때 자동으로 받는다.
 2. 아무 씬이나 연 상태에서 Play → 항상 타이틀(`Assets/Scenes/Title.unity`)부터 시작한다(메뉴 `Anathema > Play From Title`로 끄면 열린 씬에서 바로 시작).
 3. 씬 파일은 빌더 코드가 정본이다. 메뉴 `Anathema > Build All Scenes`로 모든 씬을 다시 만들 수 있다.
+4. 빌드: 메뉴 `Anathema > Build Windows Player` → `Builds/Anathema/Anathema.exe` (Windows 64비트).
 
 ## 조작 (기본값, 메뉴 → 설정 → 키 설정에서 변경 가능)
 
@@ -54,6 +55,7 @@ Unity 2D 사이드뷰 액션 플랫포머. 강남대학교 게임프로그래밍
 | `Assets/Tests` | PlayMode 자동 테스트 (Window > General > Test Runner) |
 | `Assets/Settings/Data` | 적·디버프·공격 수치(ScriptableObject) |
 | `Tools/sprite_pipeline.py` | 생성한 스프라이트 시트를 게임용으로 정리하는 스크립트 |
+| `Tools/sfx_gen.py` | 효과음·배경음 합성 스크립트 (`Assets/Resources/Sfx`, `Music`) |
 | `CLAUDE.md`, `HANDOVER.md` | 기획과 결정 기록, 작업 기록 |
 
 ## AI 활용과 외부 자료
@@ -61,5 +63,5 @@ Unity 2D 사이드뷰 액션 플랫포머. 강남대학교 게임프로그래밍
 - **코드**: Claude Code(Anthropic)로 구현했다. 컨셉·핵심 메커니즘·세계관·수치 선택과 플레이 테스트, 버그 발견은 제작자가 했다. 제작자의 결정은 `CLAUDE.md`에 날짜와 "사용자 결정"으로 표시되어 있다.
 - **그림**: Google Gemini(Nano Banana)로 생성하고 제작자가 선별했다. 정리 스크립트(`Tools/sprite_pipeline.py`)로 잘라 게임에 넣었다.
 - **글꼴**: 운영체제 글꼴(맑은 고딕)을 실행 시 불러온다. 프로젝트에 포함하지 않는다.
-- **소리**: 없음.
+- **소리**: 외부 소리 에셋을 쓰지 않았다. 효과음 29종과 배경음 3곡을 `Tools/sfx_gen.py`(Claude Code가 작성)로 직접 합성했다.
 - 개발 중 에디터 연결에 MCP for Unity(CoplayDev, `com.coplaydev.unity-mcp`)를 썼다. 게임 실행에는 필요 없다.
