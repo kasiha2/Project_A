@@ -27,6 +27,8 @@ public static class Sfx
         lastPlayed.Clear();
         var go = new GameObject("Sfx");
         Object.DontDestroyOnLoad(go);
+        // 씬 빌더가 만든 카메라에는 AudioListener가 없다: 씬이 바뀌어도 남는 이 오브젝트가 귀가 된다 (2D라 위치는 상관없음)
+        if (!Object.FindAnyObjectByType<AudioListener>()) go.AddComponent<AudioListener>();
         voices = new AudioSource[Voices];
         for (int i = 0; i < Voices; i++)
         {
