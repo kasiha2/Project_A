@@ -51,6 +51,23 @@ public class HeroSprites : ScriptableObject
         return cached;
     }
 
+    [System.NonSerialized] Sprite link;
+
+    /// <summary>사슬 띠 그림(chain)의 가운데 고리 하나. 도끼 사슬과 족쇄 사슬이 함께 쓴다. 띠가 없으면 null.</summary>
+    public Sprite ChainLink
+    {
+        get
+        {
+            if (link || !chain) return link;
+            var rc = chain.rect;
+            float w = Mathf.Round(rc.width / 6f);
+            link = Sprite.Create(chain.texture, new Rect(rc.x + Mathf.Round((rc.width - w) * 0.5f), rc.y, w, rc.height),
+                                 new Vector2(0.5f, 0.5f), chain.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            link.name = "ChainLink";
+            return link;
+        }
+    }
+
     public Pose Get(HeroPose p)
     {
         int i = (int)p;

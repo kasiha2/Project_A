@@ -129,7 +129,7 @@ public class PlayerAxeSkills : PlayerAbility
     public void PullTick(float dt)
     {
         StateTime += dt;
-        if (axe.State != AxeState.Stuck) { EndPull(); return; }
+        if (axe.State != AxeState.Stuck) { StopHeavy(); return; }
 
         if (!yanked)
         {
@@ -155,16 +155,20 @@ public class PlayerAxeSkills : PlayerAbility
         float flight = StateTime - yankWindup;
         Vector2 vel = rb.linearVelocity;
         if (vel.sqrMagnitude > 0.01f) P.Plow.Step(vel.normalized, vel.magnitude);
-        if ((Motor.Grounded && flight > 0.08f) || flight > pullFlightTime + 0.6f) EndPull();
+        if ((Motor.Grounded && flight > 0.08f) || flight > pullFlightTime + 0.6f) StopHeavy();
     }
 
-    void EndPull()
+    /// <summary>
+    /// E·Q를 끝내고 그 자리에서 쿵 멈춘다: 옆으로 가던 속도를 없애고(발판·방패 앞에서 무거운 몸이 멈춰 선다, 벽을 넘어가지 않게)
+    /// 중력을 되돌린다. 휘말린 적 처리는 상태가 바뀌는 순간 PlayerPlow가 한다.
+    /// </summary>
+    void StopHeavy()
     {
-        // 휘말린 적 처리는 상태가 바뀌는 순간 PlayerPlow가 한다.
-        // 착지하는 순간 옆으로 가던 속도를 없앤다: 무거운 몸이 발판 위에 쿵 하고 멈춰 선다 (벽을 넘어가지 않게)
         rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
         rb.gravityScale = Motor.DefaultGravity;
         Motor.ResetAirTracking();
+        dashToShield = false;
+        dashShield = null;
         P.SetState(PlayerState.Idle);
     }
 
@@ -244,7 +248,7 @@ public class PlayerAxeSkills : PlayerAbility
         // 방패는 움직인다: 도착 지점을 매번 다시 잡는다
         if (dashToShield)
         {
-            if (!axe.StuckInShield || axe.StuckEnemy != dashShield) { EndShieldDash(); return; }
+            if (!axe.StuckInShield || axe.StuckEnemy != dashShield) { StopHeavy(); return; }
             dashTarget = ShieldDashTarget();
         }
 
@@ -254,11 +258,13 @@ public class PlayerAxeSkills : PlayerAbility
         Vector2 to = dashTarget - (Vector2)transform.position;
         bool arrived = to.magnitude <= speed * dt;
         bool blocked = t > 0.08f && rb.linearVelocity.magnitude < speed * 0.25f;
+        // 날아가는 중에 도끼가 회수됐다 (박힌 벽이 사라짐, 지형에 묻힘 등의 안전장치): 허공에서 벽 충돌을 일으키지 않고 멈춘다
+        if (axe.State != AxeState.Stuck && !arrived && !blocked) { StopHeavy(); return; }
         if (arrived || blocked || t > axeDashMaxTime || axe.State != AxeState.Stuck)
         {
             if (arrived) rb.position = dashTarget;
             if (dashToJoint) ArriveAtJoint(speed);
-            else if (dashToShield) { if (axe.StuckInShield) ShieldImpact(); else EndShieldDash(); }
+            else if (dashToShield) { if (axe.StuckInShield) ShieldImpact(); else StopHeavy(); }
             else WallImpact(); // 벽에 정확히 붙인 채로 충돌 처리
             return;
         }
@@ -308,17 +314,7 @@ public class PlayerAxeSkills : PlayerAbility
         CameraRig.ScreenFlash(0.5f);
 
         axe.Catch();
-        EndShieldDash();
-    }
-
-    void EndShieldDash()
-    {
-        rb.gravityScale = Motor.DefaultGravity;
-        rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y)); // 방패 앞에서 쿵 하고 멈춘다
-        Motor.ResetAirTracking();
-        dashToShield = false;
-        dashShield = null;
-        P.SetState(PlayerState.Idle);
+        StopHeavy();
     }
 
     /// <summary>사슬 관절에 도착: 그 관절은 풀리고, 위쪽 모서리면 가장자리를 잡고 올라간다.</summary>

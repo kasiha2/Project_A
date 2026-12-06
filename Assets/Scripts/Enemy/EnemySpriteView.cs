@@ -85,15 +85,45 @@ public class EnemySpriteView : MonoBehaviour
         // 방패가 깨진 뒤: name2 → broken
         if (self.Shield && !self.Shield.Intact)
         {
-            var s2 = set.Get(name + "2");
-            if (s2) { chosen = name + "2"; return s2; }
-            if (name.StartsWith("walk") && set.Get("walk2")) { chosen = "walk2"; return set.Get("walk2"); }
+            string n2 = Broken(name);
+            var s2 = set.Get(n2);
+            if (s2) { chosen = n2; return s2; }
+            if (name.StartsWith("walk", System.StringComparison.Ordinal) && set.Get("walk2")) { chosen = "walk2"; return set.Get("walk2"); }
             var b = set.Get("broken");
             if (b) { chosen = "broken"; return b; }
             var i2 = set.Get("idle2"); // 방패를 든 그림밖에 없는 자세는 방패 없는 서기로
             if (i2 && set.Get(name)) { chosen = "idle2"; return i2; }
         }
         return set.Get(name);
+    }
+
+    // 자세 후보 목록 (앞에서부터 있는 그림을 쓴다). 매 프레임 배열을 새로 만들지 않게 미리 만들어 둔다.
+    static readonly string[] P_beg_taunt = { "beg", "taunt" };
+    static readonly string[] P_crushed_hurt_stagger = { "crushed", "hurt", "stagger" };
+    static readonly string[] P_hop_launched_idle = { "hop", "launched", "idle" };
+    static readonly string[] P_hurt_stagger = { "hurt", "stagger" };
+    static readonly string[] P_idle = { "idle" };
+    static readonly string[] P_idle_taunt_walk = { "idle", "taunt", "walk" };
+    static readonly string[] P_idle_walk = { "idle", "walk" };
+    static readonly string[] P_launched_tumble_hurt = { "launched", "tumble", "hurt" };
+    static readonly string[] P_run_flee_walk_a_walk = { "run", "flee", "walk_a", "walk" };
+    static readonly string[] P_run_taunt = { "run", "taunt" };
+    static readonly string[] P_stagger_hurt_stunned = { "stagger", "hurt", "stunned" };
+    static readonly string[] P_stunned_stagger_hurt = { "stunned", "stagger", "hurt" };
+    static readonly string[] P_surprised_spot = { "surprised", "spot" };
+    static readonly string[] P_taunt_idle = { "taunt", "idle" };
+    static readonly string[] P_throw_beg = { "throw", "beg" };
+    static readonly string[] P_tumble_launched_hurt = { "tumble", "launched", "hurt" };
+    static readonly string[] P_walk_a_walk = { "walk_a", "walk" };
+    static readonly string[] P_walk_b_walk_a_walk = { "walk_b", "walk_a", "walk" };
+    static readonly string[] P_walk_run_idle = { "walk", "run", "idle" };
+
+    static readonly System.Collections.Generic.Dictionary<string, string> brokenNames = new();
+    /// <summary>방패가 깨진 뒤의 그림 이름 (name + "2"), 매 프레임 글자를 붙이지 않게 한 번만 만든다.</summary>
+    static string Broken(string name)
+    {
+        if (!brokenNames.TryGetValue(name, out var n2)) brokenNames[name] = n2 = name + "2";
+        return n2;
     }
 
     Sprite FirstOf(string[] names)
@@ -106,47 +136,46 @@ public class EnemySpriteView : MonoBehaviour
         return null;
     }
 
-    Sprite One(params string[] names) => FirstOf(names);
 
     Sprite Choose(Vector2 v)
     {
         if (!self.Alive) return null;
         var m = self.Motor;
-        if (m.Flying) return v.y > 0f ? One("launched", "tumble", "hurt") : One("tumble", "launched", "hurt");
-        if (self.View.Jostling) return One("crushed", "hurt", "stagger");
+        if (m.Flying) return v.y > 0f ? FirstOf(P_launched_tumble_hurt) : FirstOf(P_tumble_launched_hurt);
+        if (self.View.Jostling) return FirstOf(P_crushed_hurt_stagger);
         if (m.Staggered && self.Shield && !self.Shield.Intact && self.View.SinceHit < 0.9f && set.Get("shield_break"))
         { CurrentPose = "shield_break"; return set.Get("shield_break"); }
-        if (m.Staggered) return self.View.SinceHit < 0.22f ? One("hurt", "stagger") : One("stagger", "hurt", "stunned");
-        if (self.Stunned) return One("stunned", "stagger", "hurt");
+        if (m.Staggered) return self.View.SinceHit < 0.22f ? FirstOf(P_hurt_stagger) : FirstOf(P_stagger_hurt_stunned);
+        if (self.Stunned) return FirstOf(P_stunned_stagger_hurt);
 
         if (boss && !string.IsNullOrEmpty(boss.PoseHint))
         {
-            var h = One(boss.PoseHint);
-            if (h) return h;
+            var h = Pick(boss.PoseHint, out var c);
+            if (h) { CurrentPose = c; return h; }
         }
 
         if (thief)
         {
             // 도둑: 궁지에 몰리면 무릎 꿇고 빌다가 연막을 던진다, 놀릴 때는 혀를 내민다, 그 밖에는 달린다
-            if (thief.Current == EnemyThief.Mode.Cornered) return self.telegraph > 0.05f ? One("throw", "beg") : One("beg", "taunt");
-            if (thief.Current == EnemyThief.Mode.Taunting || Mathf.Abs(v.x) < 0.3f) return One("taunt", "idle");
-            return One("run", "taunt");
+            if (thief.Current == EnemyThief.Mode.Cornered) return self.telegraph > 0.05f ? FirstOf(P_throw_beg) : FirstOf(P_beg_taunt);
+            if (thief.Current == EnemyThief.Mode.Taunting || Mathf.Abs(v.x) < 0.3f) return FirstOf(P_taunt_idle);
+            return FirstOf(P_run_taunt);
         }
 
         bool ranged = attacker && attacker.kind == EnemyAttacker.Kind.Ranged;
         if (attacker && attacker.Striking || strikeHold > 0f) { var s = FirstOf(ranged ? RangedStrike : MeleeStrike); if (s) return s; }
         if (attacker && attacker.Winding || self.telegraph > 0.05f) { var s = FirstOf(ranged ? RangedWindup : MeleeWindup); if (s) return s; }
-        if (brain && brain.Current == EnemyBrain.Mode.Notice) { var s = One("surprised", "spot"); if (s) return s; }
+        if (brain && brain.Current == EnemyBrain.Mode.Notice) { var s = FirstOf(P_surprised_spot); if (s) return s; }
 
         if (m.Grounded && Mathf.Abs(v.x) > 0.3f)
         {
             int f = Mathf.FloorToInt(walkDistance / Mathf.Max(0.05f, set.walkStride)) % 2;
-            if (Mathf.Abs(v.x) > 4.5f) { var r = One("run", "flee", "walk_a", "walk"); if (r) return r; }
-            if (set.Get("walk_a") || set.Get("walk_a2")) return f == 0 ? One("walk_a", "walk") : One("walk_b", "walk_a", "walk");
+            if (Mathf.Abs(v.x) > 4.5f) { var r = FirstOf(P_run_flee_walk_a_walk); if (r) return r; }
+            if (set.Get("walk_a") || set.Get("walk_a2")) return f == 0 ? FirstOf(P_walk_a_walk) : FirstOf(P_walk_b_walk_a_walk);
             // 걷기 그림이 하나뿐이면 서기와 번갈아 다리가 움직이게
-            return f == 0 ? One("walk", "run", "idle") : One("idle", "walk");
+            return f == 0 ? FirstOf(P_walk_run_idle) : FirstOf(P_idle_walk);
         }
-        if (!m.Grounded) return v.y > 0f ? One("hop", "launched", "idle") : One("idle");
-        return One("idle", "taunt", "walk");
+        if (!m.Grounded) return v.y > 0f ? FirstOf(P_hop_launched_idle) : FirstOf(P_idle);
+        return FirstOf(P_idle_taunt_walk);
     }
 }

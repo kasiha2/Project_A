@@ -20,13 +20,6 @@ public static class PropArt
         return s;
     }
 
-    /// <summary>그림 크기(칸). 그림이 없으면 fallback.</summary>
-    public static Vector2 Size(string name, Vector2 fallback)
-    {
-        var s = Get(name);
-        return s ? (Vector2)s.bounds.size : fallback;
-    }
-
     /// <summary>소품 하나를 놓는다. 그림이 있으면 그 그림(크기 1:1), 없으면 fallbackSize의 색 사각형.</summary>
     public static SpriteRenderer Spawn(string name, Vector2 pos, Vector2 fallbackSize, Color fallbackColor, int order)
     {
@@ -53,6 +46,9 @@ public static class PropArt
     public static void Outline(SpriteRenderer sr, Color outline)
     {
         if (!sr || !sr.sprite) return;
+        // 같은 렌더러에 두 번 두르면 테두리가 겹겹이 쌓인다
+        for (int i = 0; i < sr.transform.childCount; i++)
+            if (sr.transform.GetChild(i).name == "Outline") return;
         if (Unlit) sr.sharedMaterial = Unlit;
         // 흰 실루엣 (Tools/sprite_pipeline.py silhouettes): 어두운 그림도 밝은 색 테두리가 된다
         var sil = Get(sr.sprite.name + "_sil");

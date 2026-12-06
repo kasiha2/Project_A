@@ -176,8 +176,11 @@ public class StageFlow : MonoBehaviour
         GameScenes.Load(GameScenes.Title);
     }
 
+    static readonly string[] BackItems = { "돌아가기" };
+
     void OnGUI()
     {
+        if (Current == Phase.Playing) return; // 플레이 중에는 그릴 것이 없다 (Begin/End도 건너뛴다)
         UiKit.Begin();
         switch (Current)
         {
@@ -211,7 +214,7 @@ public class StageFlow : MonoBehaviour
             UiKit.Header(150f, 80f, "조작법", UiKit.ItemSelected);
             UiKit.Panel(new Rect(w * 0.5f - 660f, 255f, 1320f, 540f), 0.7f);
             GUI.Label(new Rect(w * 0.5f - 610f, 280f, 1220f, 500f), Controls.Text, UiKit.Body);
-            if (UiKit.Menu(new[] { "돌아가기" }, ref selected, 820f) == 0) { showControls = false; selected = 3; }
+            if (UiKit.Menu(BackItems, ref selected, 820f) == 0) { showControls = false; selected = 3; }
             return;
         }
         if (confirmTitle)

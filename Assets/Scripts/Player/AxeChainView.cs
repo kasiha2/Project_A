@@ -20,15 +20,7 @@ public class AxeChainView : MonoBehaviour
         chain = new ChainRenderer("Chain", linkColor, linkSize, linkSpacing, 7);
         // 사슬 그림이 있으면 고리 하나를 잘라 쓴다 (사슬 띠 그림의 가운데 고리)
         var set = HeroSprites.Load();
-        if (set && set.chain)
-        {
-            var rc = set.chain.rect;
-            float w = Mathf.Round(rc.width / 6f);
-            var link = Sprite.Create(set.chain.texture, new Rect(rc.x + Mathf.Round((rc.width - w) * 0.5f), rc.y, w, rc.height),
-                                     new Vector2(0.5f, 0.5f), set.chain.pixelsPerUnit, 0, SpriteMeshType.FullRect);
-            link.name = "ChainLink";
-            chain.SetLinkSprite(link);
-        }
+        if (set && set.ChainLink) chain.SetLinkSprite(set.ChainLink);
     }
 
     void OnDestroy() => chain?.Destroy();

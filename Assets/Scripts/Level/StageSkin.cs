@@ -390,10 +390,12 @@ public class StageSkin : MonoBehaviour
     {
         float h = r.sprite.rect.height / PPU;
         float s = height / h;
-        r.transform.localScale = new Vector3(s, s, 1f);
+        var scale = new Vector3(s, s, 1f);
+        if (r.transform.localScale != scale) r.transform.localScale = scale;
         float worldTile = tileW * s;
         float need = halfW * 2f + worldTile * 2f;
-        r.size = new Vector2(Mathf.Ceil(need / worldTile) * tileW, h);
+        var size = new Vector2(Mathf.Ceil(need / worldTile) * tileW, h);
+        if (r.size != size) r.size = size; // 바뀔 때만 (타일 그림은 크기를 쓰면 메시를 다시 만든다)
         // 층이 카메라보다 덜 움직인 만큼 밀리고, 타일 하나 넘게 밀리면 되감는다
         float offset = Mathf.Repeat(cp.x * (1f - follow), worldTile);
         r.transform.position = new Vector3(cp.x - offset, bottom, 0f);

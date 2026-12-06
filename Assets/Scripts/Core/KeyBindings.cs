@@ -98,10 +98,14 @@ public static class KeyBindings
         return current[a];
     }
 
+    /// <summary>키 설정이 바뀔 때마다 1씩 는다. 키 이름을 넣어 만든 글(조작 설명 등)을 다시 만들지 판단한다.</summary>
+    public static int Version { get; private set; }
+
     public static void Set(GameAction a, Binding b)
     {
         EnsureLoaded();
         current[a] = b;
+        Version++;
         PlayerPrefs.SetString(PrefKey(a), b.IsMouse ? "m:" + b.mouse : "k:" + b.key);
         PlayerPrefs.Save();
     }
@@ -114,6 +118,7 @@ public static class KeyBindings
             current[a] = defaults[a];
             PlayerPrefs.DeleteKey(PrefKey(a));
         }
+        Version++;
         PlayerPrefs.Save();
     }
 

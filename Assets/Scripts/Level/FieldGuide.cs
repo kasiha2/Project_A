@@ -37,7 +37,14 @@ public class FieldGuide : MonoBehaviour
     {
         for (int i = 0; i < sections.Length; i++)
             if (x >= sections[i].fromX && x < sections[i].toX)
-                return string.IsNullOrEmpty(sections[i].hint) ? "" : "<b>" + sections[i].title + "</b>\n" + sections[i].hint;
+            {
+                if (string.IsNullOrEmpty(sections[i].hint)) return "";
+                // 매 프레임 글자를 붙이지 않게 구간마다 한 번만 만든다
+                if (shortHints == null || shortHints.Length != sections.Length) shortHints = new string[sections.Length];
+                return shortHints[i] ??= "<b>" + sections[i].title + "</b>\n" + sections[i].hint;
+            }
         return "";
     }
+
+    string[] shortHints;
 }

@@ -43,8 +43,6 @@ public class Projectile : MonoBehaviour
         return p;
     }
 
-    public bool Reflected => reflected;
-
     void Update()
     {
         float dt = Time.deltaTime;

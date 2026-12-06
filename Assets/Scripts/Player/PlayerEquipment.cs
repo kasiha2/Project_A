@@ -11,7 +11,6 @@ public class PlayerEquipment
     public bool HasAxe => !AxeStolen;
     public bool HasShield => !ShieldStolen;
 
-    public bool IsStolen(Gear g) => g == Gear.Axe ? AxeStolen : ShieldStolen;
 
     public void SetStolen(Gear g, bool stolen)
     {

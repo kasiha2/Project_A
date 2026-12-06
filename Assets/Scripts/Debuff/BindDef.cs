@@ -32,8 +32,6 @@ public class BindDebuff : Debuff
 
     public BindDebuff(BindDef def) => this.def = def;
 
-    public int Struggles => struggles;
-
     public override void OnApply(DebuffContext ctx)
     {
         for (int i = 0; i < Bands; i++)

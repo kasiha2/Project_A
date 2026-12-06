@@ -136,11 +136,21 @@ public class DebuffManager : PlayerAbility
     }
 
     // ── 해제 조건이 되는 전투 행동 (각 기능이 부른다) ──
-    public void NotifySlam(float dropHeight) => Dispatch(d => d.OnSlam(dropHeight));
+    // 값을 넘기는 알림은 람다가 값을 붙잡느라 부를 때마다 객체를 만들므로 직접 돈다 (휘두를 때마다 불린다)
+    public void NotifySlam(float dropHeight)
+    {
+        for (int i = active.Count - 1; i >= 0; i--) if (i < active.Count) active[i].OnSlam(dropHeight);
+    }
     public void NotifyParryShockwave() => Dispatch(d => d.OnParryShockwave());
     public void NotifyAxeDashImpact() => Dispatch(d => d.OnAxeDashImpact());
-    public void NotifyMeleeSwing(Vector2 center, Vector2 size, float angle) => Dispatch(d => d.OnMeleeSwing(center, size, angle));
-    public void NotifyChargedSlam(float level) => Dispatch(d => d.OnChargedSlam(level));
+    public void NotifyMeleeSwing(Vector2 center, Vector2 size, float angle)
+    {
+        for (int i = active.Count - 1; i >= 0; i--) if (i < active.Count) active[i].OnMeleeSwing(center, size, angle);
+    }
+    public void NotifyChargedSlam(float level)
+    {
+        for (int i = active.Count - 1; i >= 0; i--) if (i < active.Count) active[i].OnChargedSlam(level);
+    }
 
     void Dispatch(System.Action<Debuff> call)
     {

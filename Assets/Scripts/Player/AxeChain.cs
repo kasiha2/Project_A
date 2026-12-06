@@ -98,8 +98,7 @@ public class AxeChain
             Vector2 from = joints.Count > 0 ? joints[^1] : hand;
             var hit = LineBlocked(from, axePos);
             if (!hit.collider) break;
-            Vector2 corner = NearestCorner(hit.collider, hit.point);
-            if (!CanAdd(corner)) break;
+            if (!PickCorner(hit.collider, hit.point, from, out Vector2 corner)) break;
             joints.Add(corner);
             jointColliders.Add(hit.collider);
         }
@@ -109,8 +108,7 @@ public class AxeChain
             Vector2 to = joints.Count > 0 ? joints[0] : axePos;
             var hit = LineBlocked(hand, to);
             if (!hit.collider) break;
-            Vector2 corner = NearestCorner(hit.collider, hit.point);
-            if (!CanAdd(corner)) break;
+            if (!PickCorner(hit.collider, hit.point, hand, out Vector2 corner)) break;
             joints.Insert(0, corner);
             jointColliders.Insert(0, hit.collider);
         }
@@ -135,19 +133,35 @@ public class AxeChain
         return best;
     }
 
-    /// <summary>부딪힌 지점에서 가장 가까운 콜라이더 모서리 (바깥쪽으로 살짝 띄운다).</summary>
-    static Vector2 NearestCorner(Collider2D c, Vector2 point)
+    readonly Vector2[] corners = new Vector2[4];
+
+    /// <summary>
+    /// 관절로 쓸 모서리: 부딪힌 지점에서 가까운 모서리부터 (바깥쪽으로 살짝 띄운다).
+    /// 가장 가까운 모서리가 다른 지형 속이면(땅 위에 선 벽의 아래 모서리 등) 그다음 모서리를 쓴다.
+    /// 그때는 사슬 앞쪽 끝(anchor)에서 그 모서리가 보여야 한다. 쓸 모서리가 없으면 false (사슬이 그대로 지형을 지난다).
+    /// </summary>
+    bool PickCorner(Collider2D c, Vector2 point, Vector2 anchor, out Vector2 corner)
     {
+        corner = default;
+        if (joints.Count >= MaxJoints) return false;
         Bounds b = c.bounds;
-        Vector2 best = b.min;
-        float bestD = float.PositiveInfinity;
         for (int i = 0; i < 4; i++)
         {
-            Vector2 corner = new(i < 2 ? b.min.x : b.max.x, (i & 1) == 0 ? b.min.y : b.max.y);
-            float d = (corner - point).sqrMagnitude;
-            if (d < bestD) { bestD = d; best = corner; }
+            Vector2 k = new(i < 2 ? b.min.x : b.max.x, (i & 1) == 0 ? b.min.y : b.max.y);
+            Vector2 outward = new(Mathf.Sign(k.x - b.center.x), Mathf.Sign(k.y - b.center.y));
+            corners[i] = k + outward * 0.06f;
         }
-        Vector2 outward = new(Mathf.Sign(best.x - b.center.x), Mathf.Sign(best.y - b.center.y));
-        return best + outward * 0.06f;
+        // 가까운 순서로 정렬 (4개라 삽입 정렬)
+        for (int i = 1; i < 4; i++)
+            for (int j = i; j > 0 && (corners[j] - point).sqrMagnitude < (corners[j - 1] - point).sqrMagnitude; j--)
+                (corners[j], corners[j - 1]) = (corners[j - 1], corners[j]);
+        for (int i = 0; i < 4; i++)
+        {
+            if (!CanAdd(corners[i])) continue;
+            if (i > 0 && LineBlocked(anchor, corners[i]).collider) continue;
+            corner = corners[i];
+            return true;
+        }
+        return false;
     }
 }

@@ -22,7 +22,6 @@ public class EnemySpawner : MonoBehaviour
     int spawned, alive, flip = 1;
     float timer;
 
-    public int Spawned => spawned;
     public bool Done => spawned >= total && alive == 0;
 
     void Update()

@@ -67,9 +67,10 @@ public class ShackleDebuff : Debuff
             chain = new ChainRenderer("Shackle", def.chainColor, new Vector2(0.17f, 0.1f), 0.24f, 9);
             // 주인공 도끼 사슬과 같은 고리 그림을 붉은 마법 빛으로 물들인다
             var hero = HeroSprites.Load();
-            if (hero && hero.chain)
+            if (hero && hero.ChainLink)
             {
-                chain.SetLinkSprite(hero.chain, Color.Lerp(Color.white, def.chainColor, 0.5f));
+                // 띠 그림 전체가 아니라 고리 하나 (띠를 통째로 쓰면 고리가 6배 길게 겹쳐 굵은 띠처럼 보였다)
+                chain.SetLinkSprite(hero.ChainLink, Color.Lerp(Color.white, def.chainColor, 0.5f));
                 chain.SetOutline(new Color(1f, 0.45f, 0.35f, 0.9f)); // 어두운 배경에서도 보이게 붉은 테두리
             }
         }

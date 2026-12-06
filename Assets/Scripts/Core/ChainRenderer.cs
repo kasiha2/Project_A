@@ -45,12 +45,6 @@ public class ChainRenderer
 
     public Transform Root => root;
 
-    public void SetColor(Color c)
-    {
-        color = c;
-        foreach (var l in links) if (l) l.color = c;
-    }
-
     public void Begin()
     {
         prevUsed = used;
@@ -80,13 +74,14 @@ public class ChainRenderer
             var link = links[idx];
             link.transform.SetPositionAndRotation(a + d * ((i + 0.5f) / count), rot);
             link.transform.localScale = idx % 2 == 0 ? wide : narrow; // 고리를 번갈아 눕혀서 사슬처럼 보이게
-            link.enabled = true;
+            if (!link.gameObject.activeSelf) link.gameObject.SetActive(true);
         }
     }
 
+    /// <summary>이번에 쓰지 않은 고리를 끈다. 오브젝트째 꺼야 고리에 붙은 테두리(PropArt.Outline)도 함께 사라진다.</summary>
     public void End()
     {
-        for (int i = used; i < prevUsed && i < links.Count; i++) links[i].enabled = false;
+        for (int i = used; i < prevUsed && i < links.Count; i++) links[i].gameObject.SetActive(false);
     }
 
     public void Destroy()

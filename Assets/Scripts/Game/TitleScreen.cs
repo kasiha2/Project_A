@@ -225,11 +225,17 @@ public class TitleScreen : MonoBehaviour
         }
     }
 
+    // OnGUI는 한 프레임에 여러 번 불리므로 메뉴 목록과 글자 모양을 매번 새로 만들지 않는다
+    static readonly string[] ControlsItems = { "키 설정", "돌아가기" };
+    static readonly string[] BackItems = { "돌아가기" };
+    static readonly string[] ConfirmItems = { "새로 시작", "취소" };
+    static GUIStyle creditsStyle;
+
     void DrawControls(float w)
     {
         UiKit.Panel(new Rect(w * 0.5f - 660f, 330f, 1320f, 480f));
         GUI.Label(new Rect(w * 0.5f - 610f, 350f, 1220f, 440f), Controls.Text, UiKit.Body);
-        int c = UiKit.Menu(new[] { "키 설정", "돌아가기" }, ref selected, 830f, 60f);
+        int c = UiKit.Menu(ControlsItems, ref selected, 830f, 60f);
         if (c == 0) settings.Show(); // 설정 → 키 설정
         else if (c == 1) Back();
     }
@@ -237,13 +243,13 @@ public class TitleScreen : MonoBehaviour
     void DrawCredits(float w)
     {
         UiKit.Panel(new Rect(w * 0.5f - 540f, 340f, 1080f, 500f));
-        var style = new GUIStyle(UiKit.Body) { alignment = TextAnchor.UpperCenter, fontSize = 26 };
+        var style = creditsStyle ??= new GUIStyle(UiKit.Body) { alignment = TextAnchor.UpperCenter, fontSize = 26 };
         GUI.Label(new Rect(w * 0.5f - 500f, 366f, 1000f, 460f),
             "ANATHEMA\n\n기말 프로젝트 (개인 제작)\n\n" +
             "기획 · 레벨 · 게임 디자인\n제작자\n\n" +
             "그림\nGemini(Nano Banana)로 생성해 다듬음\n\n" +
             "개발\nUnity 6 · Claude Code", style);
-        if (UiKit.Menu(new[] { "돌아가기" }, ref selected, 856f, 60f) == 0) Back();
+        if (UiKit.Menu(BackItems, ref selected, 856f, 60f) == 0) Back();
     }
 
     void DrawConfirm()
@@ -251,7 +257,7 @@ public class TitleScreen : MonoBehaviour
         UiKit.Frame(new Rect(UiKit.Width * 0.5f - 440f, 350f, 880f, 380f), "dialog");
         UiKit.Label(380f, 80f, "새로 시작할까?", UiKit.ItemSelected);
         UiKit.Label(460f, 40f, "이어하던 기록(" + SaveGame.SceneTitle + ")이 지워진다", UiKit.Small);
-        int c = UiKit.Menu(new[] { "새로 시작", "취소" }, ref selected, 560f);
+        int c = UiKit.Menu(ConfirmItems, ref selected, 560f);
         if (c == 0) StageFlow.Begin(GameScenes.Stage1);
         else if (c == 1) Back();
     }

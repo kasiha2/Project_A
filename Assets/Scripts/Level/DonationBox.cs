@@ -14,7 +14,6 @@ public class DonationBox : Interactable
     string message = "";
     float messageTime;
 
-    public bool IsOpen => open;
     static int openCount;
     /// <summary>헌금함이 열려 있다 (Esc가 일시정지 대신 헌금함을 닫는다).</summary>
     public static bool AnyOpen => openCount > 0;

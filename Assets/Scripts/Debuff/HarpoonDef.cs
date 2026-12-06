@@ -42,7 +42,6 @@ public class HarpoonDebuff : Debuff
 
     public HarpoonDebuff(HarpoonDef def) => this.def = def;
 
-    public float Tension => tension;
     Vector2 Waist => (Vector2)P.transform.position + new Vector2(0f, 1.0f);
 
     /// <summary>밧줄의 다른 끝: 던진 적의 손.</summary>

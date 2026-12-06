@@ -3,7 +3,24 @@ public static class Controls
 {
     static string K(GameAction a) => KeyBindings.Label(a);
 
-    public static string Text =>
+    static string cached;
+    static int cachedVersion = -1;
+
+    /// <summary>OnGUI가 한 프레임에 여러 번 읽으므로, 키 설정이 바뀔 때만 다시 만든다.</summary>
+    public static string Text
+    {
+        get
+        {
+            if (cached == null || cachedVersion != KeyBindings.Version)
+            {
+                cached = Build();
+                cachedVersion = KeyBindings.Version;
+            }
+            return cached;
+        }
+    }
+
+    static string Build() =>
         K(GameAction.MoveLeft) + " / " + K(GameAction.MoveRight) + "   이동          " + K(GameAction.Jump) + "   점프 (서서 길게 눌렀다 떼면 슈퍼 점프)\n" +
         K(GameAction.Charge) + " + 이동   관성 돌진          공중에서 " + K(GameAction.Slam) + "   내려찍기\n" +
         K(GameAction.Attack) + "   공격 (마우스 방향, 3타 콤보)     " + K(GameAction.Attack) + " 길게   차지 내리찍기\n" +

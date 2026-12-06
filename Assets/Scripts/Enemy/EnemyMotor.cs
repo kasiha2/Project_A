@@ -166,14 +166,6 @@ public class EnemyMotor : MonoBehaviour
         return best;
     }
 
-    /// <summary>밀려가는 방향으로 벽 또는 다른 적까지 비어 있는 거리.</summary>
-    public float FreeDistance(int dirX, LayerMask wallMask, LayerMask enemyMask, float max)
-    {
-        float wall = WallDistance(dirX, wallMask, max);
-        NextEnemyAhead(dirX, enemyMask, max, out float enemy);
-        return Mathf.Min(wall, enemy);
-    }
-
     // ── 밀리기 ──
 
     /// <summary>다른 적과의 충돌을 켜고 끈다 (벽 앞에 겹겹이 쌓일 때 끈다).</summary>

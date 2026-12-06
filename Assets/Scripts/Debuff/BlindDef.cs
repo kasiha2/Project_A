@@ -36,8 +36,6 @@ public class BlindDebuff : Debuff
 
     public BlindDebuff(BlindDef def) => this.def = def;
 
-    public float Radius => radius;
-
     public override void OnApply(DebuffContext ctx)
     {
         radius = def.startRadius;
@@ -45,7 +43,7 @@ public class BlindDebuff : Debuff
         if (Source)
         {
             // 연막을 던진 적: 어둠 속에서도 보이는 등불
-            lantern = Effects.Quad(Vector2.zero, new Vector2(0.35f, 0.35f), def.lanternColor, DarknessOverlay.Order + 1);
+            lantern = Effects.Quad(Vector2.zero, new Vector2(0.35f, 0.35f), def.lanternColor, DarknessOverlay.Order + 2); // 테두리(한 단계 아래)가 어둠과 같은 순서에 겹치지 않게
             lantern.name = "Lantern";
             if (PropArt.Apply(lantern, "fx_lantern"))
             {

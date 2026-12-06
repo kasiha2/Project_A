@@ -32,7 +32,8 @@ public static class GameSettings
     public static void Load()
     {
         Fullscreen = PlayerPrefs.GetInt(Prefix + "fullscreen", Screen.fullScreen ? 1 : 0) == 1;
-        ResolutionIndex = PlayerPrefs.GetInt(Prefix + "resolution", -1);
+        // 번호가 아니라 크기로 저장한다: 해상도 목록은 모니터·드라이버마다 달라 번호가 다른 크기를 가리킬 수 있다
+        ResolutionIndex = FindResolution(PlayerPrefs.GetString(Prefix + "resolution.size", ""));
         VSync = PlayerPrefs.GetInt(Prefix + "vsync", 1) == 1;
         MasterVolume = PlayerPrefs.GetFloat(Prefix + "master", 0.8f);
         MusicVolume = PlayerPrefs.GetFloat(Prefix + "music", 0.8f);
@@ -44,7 +45,8 @@ public static class GameSettings
     static void Save()
     {
         PlayerPrefs.SetInt(Prefix + "fullscreen", Fullscreen ? 1 : 0);
-        PlayerPrefs.SetInt(Prefix + "resolution", ResolutionIndex);
+        PlayerPrefs.SetString(Prefix + "resolution.size", ResolutionIndex >= 0 && ResolutionIndex < Resolutions.Length
+            ? Resolutions[ResolutionIndex].width + "x" + Resolutions[ResolutionIndex].height : "");
         PlayerPrefs.SetInt(Prefix + "vsync", VSync ? 1 : 0);
         PlayerPrefs.SetFloat(Prefix + "master", MasterVolume);
         PlayerPrefs.SetFloat(Prefix + "music", MusicVolume);
@@ -108,6 +110,17 @@ public static class GameSettings
             list.Sort((a, b) => a.width != b.width ? a.width.CompareTo(b.width) : a.height.CompareTo(b.height));
             return resolutions = list.ToArray();
         }
+    }
+
+    /// <summary>"1920x1080" 같은 저장값 → Resolutions 안의 번호 (없으면 -1 = 지금 해상도 그대로).</summary>
+    static int FindResolution(string size)
+    {
+        var parts = size.Split('x');
+        if (parts.Length != 2 || !int.TryParse(parts[0], out int w) || !int.TryParse(parts[1], out int h)) return -1;
+        var list = Resolutions;
+        for (int i = 0; i < list.Length; i++)
+            if (list[i].width == w && list[i].height == h) return i;
+        return -1;
     }
 
     /// <summary>해상도 이름 (설정 화면).</summary>
