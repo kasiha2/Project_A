@@ -203,7 +203,8 @@ public class CameraRig : MonoBehaviour
     public static void Shake(float amplitude, float duration)
     {
         var r = Instance;
-        if (!r || duration <= 0f) return;
+        amplitude *= GameSettings.ShakeScale; // 설정: 화면 흔들림 (0이면 끔)
+        if (!r || duration <= 0f || amplitude <= 0f) return;
         float current = r.shakeTime > 0f ? r.shakeAmp * (r.shakeTime / r.shakeDur) : 0f;
         if (amplitude < current) return;
         r.shakeAmp = amplitude;
